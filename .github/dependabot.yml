@@ -1,0 +1,15 @@
+# Keeps GitHub Actions up to date. Commit messages use the Conventional Commits
+# "ci(deps):" prefix so they pass the PR-title check and stay out of release notes.
+# (PlatformIO libraries aren't supported by Dependabot; pinned in platformio.ini.)
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]
