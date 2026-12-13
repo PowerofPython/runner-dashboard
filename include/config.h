@@ -1,0 +1,33 @@
+#pragma once
+
+// ---- Display wiring: Waveshare Universal e-Paper Driver HAT -> ESP32 DevKit ----
+// VCC -> 3V3, GND -> GND, DIN -> GPIO23, CLK -> GPIO18 (hardware SPI)
+#define EPD_CS   5
+#define EPD_DC   17
+#define EPD_RST  16
+#define EPD_BUSY 4
+
+// ---- Setup mode ----
+// Hold the BOOT button while powering on (or pressing EN) to reopen the setup page.
+#define SETUP_BUTTON_PIN 0
+#define SETUP_AP_NAME    "RunnerClock-Setup"
+
+// ---- Timing ----
+#define POLL_INTERVAL_MIN          15  // how often to ask Strava for new data
+#define MAX_HOURS_BETWEEN_REDRAWS  6   // redraw at least this often, even with no new runs
+#define OTA_CHECK_INTERVAL_HOURS   24
+
+// ---- Defaults (changeable on the setup page) ----
+#define DEFAULT_TZ          "EST5EDT,M3.2.0,M11.1.0"  // POSIX TZ string, US Eastern
+#define DEFAULT_GOAL_MILES  1000
+
+#define NTP_SERVER_1 "pool.ntp.org"
+#define NTP_SERVER_2 "time.nist.gov"
+
+// ---- Over-the-air updates ----
+// OTA_REPO ("owner/name") is filled in at build time by scripts/build_info.py.
+// Clocks read the newest GitHub release's manifest.json (built by .github/workflows/release.yml).
+#ifdef OTA_REPO
+#define OTA_MANIFEST_URL \
+  "https://github.com/" OTA_REPO "/releases/latest/download/manifest.json"
+#endif
