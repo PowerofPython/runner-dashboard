@@ -1,0 +1,186 @@
+#include "screen.h"
+
+#include <Fonts/FreeSans12pt7b.h>
+#include <Fonts/FreeSans9pt7b.h>
+#include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold24pt7b.h>
+#include <GxEPD2_BW.h>
+#include <time.h>
+
+#include "config.h"
+
+// Waveshare 7.5" V2 (800x480). Full-height buffer (48 KB) fits easily in ESP32 RAM.
+static GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT> display(
+    GxEPD2_750_T7(EPD_CS, EPD_DC, EPD_RST, EPD_BUSY));
+
+static const int W = 800;
+static const int M = 40;  // side margin
+
+static const double METERS_PER_MILE = 1609.344;
+static const double FEET_PER_METER = 3.28084;
+
+void screen::begin() {
+  // 2 ms reset pulse suits Waveshare's driver boards.
+  display.init(115200, true, 2, false);
+  display.setRotation(0);
+  display.setTextColor(GxEPD_BLACK);
+}
+
+// "1284.6" -> "1,284.6"
+static String withCommas(double v, int decimals) {
+  char buf[32];
+  snprintf(buf, sizeof(buf), "%.*f", decimals, v);
+  String s(buf);
+  int dot = s.indexOf('.');
+  int end = dot < 0 ? s.length() : dot;
+  for (int i = end - 3; i > 0; i -= 3) s = s.substring(0, i) + "," + s.substring(i);
+  return s;
+}
+
+static int16_t textWidth(const String& s) {
+  int16_t x1, y1;
+  uint16_t w, h;
+  display.getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
+  return w + x1;
+}
+
+static void printAt(int x, int y, const String& s) {
+  display.setCursor(x, y);
+  display.print(s);
+}
+
+static void printRight(int xRight, int y, const String& s) {
+  printAt(xRight - textWidth(s), y, s);
+}
+
+static String formatPace(long movingSec, double meters) {
+  if (meters < 100 || movingSec <= 0) return "";
+  long secPerMile = lround(movingSec / (meters / METERS_PER_MILE));
+  char buf[16];
+  snprintf(buf, sizeof(buf), "%ld:%02ld/mi", secPerMile / 60, secPerMile % 60);
+  return buf;
+}
+
+// newlib's strftime has no "%-d", so build "Sat Dec 12" by hand.
+static String dayLabel(const struct tm* t) {
+  char buf[16];
+  strftime(buf, sizeof(buf), "%a %b ", t);
+  return String(buf) + t->tm_mday;
+}
+
+// "2026-12-12" -> "Sat Dec 12"
+static String formatRunDate(const char* ymd) {
+  struct tm t = {};
+  if (sscanf(ymd, "%d-%d-%d", &t.tm_year, &t.tm_mon, &t.tm_mday) != 3) return "";
+  t.tm_year -= 1900;
+  t.tm_mon -= 1;
+  t.tm_hour = 12;
+  mktime(&t);  // fills in tm_wday
+  return dayLabel(&t);
+}
+
+static void drawStats(const RunStats& r, int goalMiles, const struct tm* now) {
+  const double miles = r.ytdMeters / METERS_PER_MILE;
+  char buf[48];
+
+  // Header
+  display.setFont(&FreeSansBold12pt7b);
+  display.setTextSize(1);
+  if (now) snprintf(buf, sizeof(buf), "%d MILES", now->tm_year + 1900);
+  else strlcpy(buf, "MILES THIS YEAR", sizeof(buf));
+  printAt(M, 52, buf);
+  if (now) {
+    display.setFont(&FreeSans12pt7b);
+    printRight(W - M, 52, dayLabel(now));
+  }
+  display.fillRect(M, 66, W - 2 * M, 3, GxEPD_BLACK);
+
+  // Big number (Adafruit fonts scale by whole pixels, so this is chunky on purpose)
+  display.setFont(&FreeSansBold24pt7b);
+  display.setTextSize(3);
+  String big = withCommas(miles, 1);
+  printAt(M - 6, 205, big);
+  int bigRight = M - 6 + textWidth(big);
+  display.setTextSize(1);
+  display.setFont(&FreeSans12pt7b);
+  printAt(bigRight + 12, 205, "mi");
+
+  // Goal progress bar
+  const int barY = 228, barH = 28, barW = W - 2 * M;
+  display.drawRect(M, barY, barW, barH, GxEPD_BLACK);
+  display.drawRect(M + 1, barY + 1, barW - 2, barH - 2, GxEPD_BLACK);
+  double frac = goalMiles > 0 ? miles / goalMiles : 0;
+  int fillW = (int)((barW - 8) * min(frac, 1.0));
+  if (fillW > 0) display.fillRect(M + 4, barY + 4, fillW, barH - 8, GxEPD_BLACK);
+
+  display.setFont(&FreeSans12pt7b);
+  snprintf(buf, sizeof(buf), "%d%% of %s mi goal", (int)(frac * 100),
+           withCommas(goalMiles, 0).c_str());
+  printAt(M, 288, buf);
+  double left = goalMiles - miles;
+  if (left > 0) printRight(W - M, 288, withCommas(left, 0) + " mi to go");
+  else printRight(W - M, 288, "Goal smashed! +" + withCommas(-left, 0) + " mi");
+
+  // Three stat columns
+  display.drawFastHLine(M, 306, W - 2 * M, GxEPD_BLACK);
+  const int colX[3] = {M, 330, 540};
+  display.drawFastVLine(colX[1] - 20, 318, 82, GxEPD_BLACK);
+  display.drawFastVLine(colX[2] - 20, 318, 82, GxEPD_BLACK);
+
+  display.setFont(&FreeSans12pt7b);
+  printAt(colX[0], 342, "Climbed");
+  printAt(colX[1], 342, "Runs");
+  printAt(colX[2], 342, "Last 4 weeks");
+
+  display.setFont(&FreeSansBold24pt7b);
+  printAt(colX[0], 392, withCommas(r.ytdElevMeters * FEET_PER_METER, 0) + " ft");
+  printAt(colX[1], 392, String(r.ytdCount));
+  printAt(colX[2], 392, withCommas(r.recentMeters / METERS_PER_MILE, 0) + " mi");
+
+  // Last run + sync time
+  display.drawFastHLine(M, 412, W - 2 * M, GxEPD_BLACK);
+  display.setFont(&FreeSans12pt7b);
+  if (r.hasLastRun) {
+    String line = "Last run: " + withCommas(r.lastRunMeters / METERS_PER_MILE, 1) + " mi, " +
+                  withCommas(r.lastRunElevMeters * FEET_PER_METER, 0) + " ft";
+    String pace = formatPace(r.lastRunMovingSec, r.lastRunMeters);
+    if (pace.length()) line += ", " + pace;
+    String day = formatRunDate(r.lastRunDate);
+    if (day.length()) line += ", " + day;
+    printAt(M, 445, line);
+  }
+  if (now) {
+    display.setFont(&FreeSans9pt7b);
+    int h12 = now->tm_hour % 12 ? now->tm_hour % 12 : 12;
+    snprintf(buf, sizeof(buf), "Updated %d:%02d %s", h12, now->tm_min,
+             now->tm_hour < 12 ? "AM" : "PM");
+    printRight(W - M, 466, buf);
+  }
+}
+
+void screen::showStats(const RunStats& r, int goalMiles) {
+  struct tm now;
+  bool haveTime = getLocalTime(&now, 0);
+  display.setFullWindow();
+  display.firstPage();
+  do {
+    display.fillScreen(GxEPD_WHITE);
+    drawStats(r, goalMiles, haveTime ? &now : nullptr);
+  } while (display.nextPage());
+  display.hibernate();  // panel holds the image with no power
+}
+
+void screen::showMessage(const String& title, const String& line1, const String& line2) {
+  display.setFullWindow();
+  display.firstPage();
+  do {
+    display.fillScreen(GxEPD_WHITE);
+    display.setTextSize(1);
+    display.setFont(&FreeSansBold24pt7b);
+    printAt(M, 180, title);
+    display.setFont(&FreeSans12pt7b);
+    printAt(M, 240, line1);
+    if (line2.length()) printAt(M, 280, line2);
+  } while (display.nextPage());
+  display.hibernate();
+}
