@@ -1,2 +1,105 @@
 # runner-dashboard
-Software for an ESP32 based E-Ink display showing yearly running stats based on Strava
+
+Software for an ESP32 based E-Ink display showing yearly running stats based on Strava.
+
+A desk "runner's clock": a 7.5" e-paper screen in a picture frame that shows the year's running miles, a progress bar toward a yearly goal, feet climbed, number of runs, the last 4 weeks' miles, and the most recent run. It checks Strava every 15 minutes and only redraws when something changes (plus once a day so the date stays right).
+
+## Hardware
+
+| Part | Notes |
+|---|---|
+| ESP32 dev board (ESP32-WROOM DevKit) | Any classic ESP32 with 4 MB flash |
+| Waveshare 7.5" e-Paper **V2**, black/white, 800×480 raw panel | Not the red/yellow 3-colour versions (slow refresh) |
+| Waveshare Universal e-Paper Driver HAT | Set **Interface Config = 0** (4-wire SPI). Set **Display Config** to the value Waveshare's wiki lists for the 7.5" V2 |
+| USB cable + 5 V USB plug | Powers the ESP32 |
+| Frame | [MakerWorld 3360825](https://makerworld.com/en/models/3360825) insert in an IKEA RÖDALM 5×7" frame |
+
+### Wiring (driver HAT → ESP32)
+
+| HAT | ESP32 |
+|---|---|
+| VCC | 3V3 (not 5 V) |
+| GND | GND |
+| DIN | GPIO 23 |
+| CLK | GPIO 18 |
+| CS | GPIO 5 |
+| DC | GPIO 17 |
+| RST | GPIO 16 |
+| BUSY | GPIO 4 |
+
+Pins are set in [`include/config.h`](include/config.h).
+
+## Building
+
+Install [PlatformIO](https://platformio.org/) (the VS Code extension, or `pipx install platformio`), then:
+
+```bash
+pio run -t upload && pio device monitor
+```
+
+## Strava setup (once)
+
+1. Go to <https://www.strava.com/settings/api> and create an API application. Set **Authorization Callback Domain** to `localhost`. Note the **Client ID** and **Client Secret**.
+   You can create the app on your own Strava account; the runner then authorizes it in step 2.
+2. On a computer with a browser, run the helper and have the runner sign in to **their** Strava when it opens:
+
+   ```bash
+   python3 tools/strava_auth.py
+   ```
+
+   It prints a **refresh token**. Leave both permission boxes ticked.
+3. Power on the clock. With no settings saved it shows a setup screen. On a phone, join the Wi-Fi network `RunnerClock-Setup`; the setup page opens (or browse to `http://192.168.4.1`). Enter the home Wi-Fi, the client ID, client secret, refresh token, yearly goal, and time zone, then save.
+
+To change settings later (new Wi-Fi, new goal), hold the **BOOT** button while pressing **EN** or plugging it in.
+
+Settings live in the ESP32's flash, not in the firmware, so the published firmware holds no passwords. For desk testing you can copy `include/secrets.example.h` to `include/secrets.h` (git-ignored) to pre-fill them.
+
+### Notes on the numbers
+
+- Year-to-date totals come from Strava's athlete stats, which **only count activities with "Everyone" visibility**. Runs set to Followers or Only You are left out of the totals (the last-run line still shows them).
+- Totals count Run, Trail Run, and Virtual Run activities. Strava resets them on Jan 1.
+- Strava allows 100 read requests per 15 minutes and 1,000 a day. The clock uses about 2 per poll (≈200 a day).
+
+## Over-the-air updates
+
+Once a day (and at power-on) the clock reads `manifest.json` from this repo's **latest GitHub release** and installs it if its version is higher than the running one. The update is written to the spare app partition, so a failed download leaves the current firmware running.
+
+The version and the repository to update from are stamped in at build time by [`scripts/build_info.py`](scripts/build_info.py), so neither is hard-coded. Local builds are `<latest tag>-dev`.
+
+The repository must be **public** for clocks to download releases without a token.
+
+HTTPS connections are checked against the root certificates in [`include/certs.h`](include/certs.h) (Go Daddy G2 for Strava, USERTrust for github.com, ISRG Root X1 for GitHub's download host). If one of those sites changes certificate authority, add the new root and ship it via OTA *before* the old one stops working.
+
+## Releases and commit messages
+
+Commits follow [Conventional Commits](https://www.conventionalcommits.org):
+
+| Prefix | Example | Release effect |
+|---|---|---|
+| `fix:` | `fix(strava): retry after a 429` | patch (0.1.0 → 0.1.1) |
+| `feat:` | `feat(display): show weekly bar chart` | minor (0.1.0 → 0.2.0) |
+| `feat!:` or a `BREAKING CHANGE:` footer | `feat!: new settings format` | major (minor while below 1.0) |
+| `docs:` | | listed in the notes, no release on its own |
+| `chore:` `ci:` `build:` `refactor:` `style:` `test:` | | no release, hidden from the notes |
+
+How a release happens ([`.github/workflows/release.yml`](.github/workflows/release.yml)):
+
+1. Merge work into `main`. [release-please](https://github.com/googleapis/release-please) opens or updates a **release PR** with the next version and the `CHANGELOG.md` entry built from the commit messages.
+2. Merge the release PR. It tags `vX.Y.Z` and publishes a GitHub release with those notes.
+3. The firmware job builds that tag and attaches `firmware.bin` and `manifest.json`. Clocks install it within 24 hours, or right away if power-cycled.
+
+Pull requests are built by [`ci.yml`](.github/workflows/ci.yml), which also checks that the PR title is a conventional commit (use squash merges so the title becomes the commit message).
+
+One-time repo setting: **Settings → Actions → General → Workflow permissions**, tick **Allow GitHub Actions to create and approve pull requests** so release-please can open its PR.
+
+## Layout
+
+```
+src/main.cpp       polling loop, Wi-Fi, redraw rules
+src/strava.cpp     token refresh, stats + latest run
+src/screen.cpp     e-paper layout (800×480)
+src/settings.cpp   flash storage and the setup Wi-Fi page
+src/ota.cpp        GitHub-release updates
+scripts/build_info.py  stamps version and update repo at build time
+tools/strava_auth.py  one-time Strava sign-in
+```
