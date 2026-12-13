@@ -1,0 +1,40 @@
+#pragma once
+#include <Arduino.h>
+#include "settings.h"
+
+struct RunStats {
+  // Year to date (Strava resets these on Jan 1 in the athlete's time zone)
+  double ytdMeters = 0;
+  double ytdElevMeters = 0;
+  int ytdCount = 0;
+  long ytdMovingSec = 0;
+  // Last 4 weeks
+  double recentMeters = 0;
+  // Most recent run
+  bool hasLastRun = false;
+  uint64_t lastRunId = 0;
+  double lastRunMeters = 0;
+  double lastRunElevMeters = 0;
+  long lastRunMovingSec = 0;
+  char lastRunDate[11] = "";  // YYYY-MM-DD, athlete's local date
+
+  bool sameAs(const RunStats& o) const {
+    return ytdCount == o.ytdCount && lastRunId == o.lastRunId &&
+           (long)ytdMeters == (long)o.ytdMeters && (long)recentMeters == (long)o.recentMeters;
+  }
+};
+
+class StravaClient {
+ public:
+  explicit StravaClient(Settings& s) : s_(s) {}
+  bool fetch(RunStats& out);
+  const String& lastError() const { return err_; }
+
+ private:
+  bool ensureToken();
+  Settings& s_;
+  String accessToken_;
+  unsigned long tokenExpiresMs_ = 0;
+  uint64_t athleteId_ = 0;
+  String err_;
+};
