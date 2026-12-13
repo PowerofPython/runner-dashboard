@@ -1,0 +1,67 @@
+# Release automation driven by Conventional Commits (https://www.conventionalcommits.org).
+#
+# On every push to main, release-please reads the new commit messages and keeps a
+# "chore(main): release x.y.z" pull request open with the next version and CHANGELOG.md:
+#   fix: -> patch, feat: -> minor, feat!: / BREAKING CHANGE: -> major (minor while < 1.0).
+# Merging that PR tags vX.Y.Z and creates the GitHub release with the notes. The firmware
+# job then builds that tag and attaches firmware.bin + manifest.json, which clocks
+# in the field pick up as an over-the-air update.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: googleapis/release-please-action@v4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  firmware:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ hashFiles('platformio.ini') }}
+
+      - name: Build
+        env:
+          RELEASE_VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          pip install platformio
+          pio run -e esp32dev
+
+      - name: Attach firmware to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+          VERSION: ${{ needs.release-please.outputs.version }}
+        run: |
+          cp .pio/build/esp32dev/firmware.bin firmware.bin
+          URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/firmware.bin"
+          printf '{"version":"%s","url":"%s"}\n' "$VERSION" "$URL" > manifest.json
+          gh release upload "$TAG" firmware.bin manifest.json --clobber
