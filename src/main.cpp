@@ -1,0 +1,122 @@
+// Runner's clock: shows year-to-date running stats from Strava on a 7.5" e-paper panel.
+
+#include <Arduino.h>
+#include <WiFi.h>
+#include <time.h>
+
+#include "config.h"
+#include "ota.h"
+#include "screen.h"
+#include "settings.h"
+#include "strava.h"
+
+static Settings cfg;
+static StravaClient* strava = nullptr;
+
+static RunStats shown;
+static bool haveShown = false;
+static unsigned long lastDrawMs = 0;
+static int lastDrawYday = -1;
+static unsigned long lastPollMs = 0;
+static unsigned long lastOtaMs = 0;
+static bool firstPoll = true;
+static bool showingError = false;
+
+static const unsigned long MINUTE = 60UL * 1000UL;
+static const unsigned long HOUR = 60UL * MINUTE;
+
+static bool connectWiFi(unsigned long timeoutMs = 20000) {
+  if (WiFi.status() == WL_CONNECTED) return true;
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(cfg.wifiSsid.c_str(), cfg.wifiPass.c_str());
+  unsigned long start = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) delay(250);
+  Serial.printf("Wi-Fi: %s\n", WiFi.status() == WL_CONNECTED ? "connected" : "failed");
+  return WiFi.status() == WL_CONNECTED;
+}
+
+static void showError(const String& title, const String& detail) {
+  // Keep the last good stats on screen; only show errors before we have any.
+  if (haveShown || showingError) return;
+  screen::showMessage(title, detail, "Hold BOOT while powering on to change settings.");
+  showingError = true;
+}
+
+static void draw(const RunStats& r) {
+  screen::showStats(r, cfg.goalMiles);
+  shown = r;
+  haveShown = true;
+  showingError = false;
+  lastDrawMs = millis();
+  struct tm now;
+  lastDrawYday = getLocalTime(&now, 0) ? now.tm_yday : -1;
+}
+
+static bool dayChangedSinceDraw() {
+  struct tm now;
+  return getLocalTime(&now, 0) && lastDrawYday >= 0 && now.tm_yday != lastDrawYday;
+}
+
+static void poll() {
+  if (!connectWiFi()) {
+    showError("No Wi-Fi", "Can't connect to \"" + cfg.wifiSsid + "\".");
+    return;
+  }
+
+  RunStats r;
+  if (!strava->fetch(r)) {
+    Serial.println("Strava: " + strava->lastError());
+    showError("Strava problem", strava->lastError().substring(0, 60));
+    return;
+  }
+
+  bool stale = millis() - lastDrawMs >= MAX_HOURS_BETWEEN_REDRAWS * HOUR;
+  if (!haveShown || !r.sameAs(shown) || stale || dayChangedSinceDraw()) {
+    Serial.printf("Drawing: %.1f mi, %d runs\n", r.ytdMeters / 1609.344, r.ytdCount);
+    draw(r);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  Serial.printf("\nRunner's clock %s\n", FIRMWARE_VERSION);
+  pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
+
+  screen::begin();
+  settings::load(cfg);
+
+  if (!cfg.complete() || digitalRead(SETUP_BUTTON_PIN) == LOW) {
+    screen::showMessage("Setup", "On your phone, join Wi-Fi \"" SETUP_AP_NAME "\",",
+                        "then open http://192.168.4.1 if the page doesn't pop up.");
+    settings::runSetupPortal(cfg);  // reboots when saved
+  }
+
+  setenv("TZ", cfg.tz.c_str(), 1);
+  tzset();
+  strava = new StravaClient(cfg);
+
+  if (connectWiFi()) {
+    configTzTime(cfg.tz.c_str(), NTP_SERVER_1, NTP_SERVER_2);
+    struct tm now;
+    getLocalTime(&now, 10000);  // wait up to 10 s for the clock to sync
+    ota::checkAndUpdate();      // reboots if a newer release was installed
+  }
+  lastOtaMs = millis();
+}
+
+void loop() {
+  unsigned long nowMs = millis();
+
+  if (firstPoll || nowMs - lastPollMs >= POLL_INTERVAL_MIN * MINUTE) {
+    firstPoll = false;
+    lastPollMs = nowMs;
+    poll();
+  }
+
+  if (nowMs - lastOtaMs >= OTA_CHECK_INTERVAL_HOURS * HOUR) {
+    lastOtaMs = nowMs;
+    if (connectWiFi() && ota::checkAndUpdate() && haveShown) draw(shown);
+  }
+
+  delay(1000);
+}
