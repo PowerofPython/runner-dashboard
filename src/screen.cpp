@@ -99,11 +99,11 @@ static void drawStats(const RunStats& r, int goalMiles, const struct tm* now) {
   display.setFont(&FreeSansBold24pt7b);
   display.setTextSize(3);
   String big = withCommas(miles, 1);
-  printAt(M - 6, 205, big);
+  printAt(M - 6, 195, big);  // comma descends 27 px; keeps it clear of the bar
   int bigRight = M - 6 + textWidth(big);
   display.setTextSize(1);
   display.setFont(&FreeSans12pt7b);
-  printAt(bigRight + 12, 205, "mi");
+  printAt(bigRight + 12, 195, "mi");
 
   // Goal progress bar
   const int barY = 228, barH = 28, barW = W - 2 * M;
