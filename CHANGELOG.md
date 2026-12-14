@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.0.1](https://github.com/PowerofPython/runner-dashboard/compare/v1.0.0...v1.0.1) (2026-12-14)
+
+
+### Bug fixes
+
+* **display:** keep the big number's comma clear of the progress bar ([e12d992](https://github.com/PowerofPython/runner-dashboard/commit/e12d992c8f17939c75ce972f51d61e0a95cab3ad))
+
+
+### Documentation
+
+* add a rendered display preview to the README ([1713ac6](https://github.com/PowerofPython/runner-dashboard/commit/1713ac6f313626c5419d1a0ab291790c2c7b3478))
+
 ## 1.0.0 (2026-12-14)
 
 
