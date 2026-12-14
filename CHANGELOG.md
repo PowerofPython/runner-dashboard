@@ -1,0 +1,18 @@
+# Changelog
+
+## 1.0.0 (2026-12-14)
+
+
+### Features
+
+* **display:** draw yearly mileage dashboard on e-paper ([a717434](https://github.com/PowerofPython/runner-dashboard/commit/a7174346a6b4ba2d92f0609abcabc722c1065a59))
+* **ota:** install newer firmware from GitHub releases ([a7fee47](https://github.com/PowerofPython/runner-dashboard/commit/a7fee478216e2bc2ba76f01eb6986abdb81302b5))
+* poll Strava and redraw when stats change ([c51e02b](https://github.com/PowerofPython/runner-dashboard/commit/c51e02b327c9e548f6928e31f287b13dec9d6547))
+* **setup:** add Wi-Fi setup page and on-device settings storage ([7591c29](https://github.com/PowerofPython/runner-dashboard/commit/7591c295bb098f554ed1914c0d7debe5fe3b39c7))
+* **strava:** fetch year-to-date run stats and latest run ([b1b2c3a](https://github.com/PowerofPython/runner-dashboard/commit/b1b2c3a27e730c80178ee842944c42c651587d72))
+* **tools:** add one-time Strava authorization helper ([f053a7b](https://github.com/PowerofPython/runner-dashboard/commit/f053a7b8ce362e3608fa112c9234be8ddb299058))
+
+
+### Documentation
+
+* document wiring, setup, and release process ([044b780](https://github.com/PowerofPython/runner-dashboard/commit/044b780cce0f5075ad476201d31c4a228c4a33a0))
