@@ -4,6 +4,10 @@ Software for an ESP32 based E-Ink display showing yearly running stats based on 
 
 A desk "runner's clock": a 7.5" e-paper screen in a picture frame that shows the year's running miles, a progress bar toward a yearly goal, feet climbed, number of runs, the last 4 weeks' miles, and the most recent run. It checks Strava every 15 minutes and only redraws when something changes (plus once a day so the date stays right).
 
+![The 800×480 e-paper screen showing 1,284.6 miles this year, a progress bar toward a 1,500 mile goal, 42,310 ft climbed, 212 runs, 96 miles in the last 4 weeks, and the latest run](docs/preview.png)
+
+*Rendered pixel for pixel from the firmware's fonts and layout, with sample numbers. Regenerate after layout changes with `uv run tools/render_preview.py` (after `pio pkg install`, which fetches the fonts).*
+
 ## Hardware
 
 | Part | Notes |
@@ -102,4 +106,5 @@ src/settings.cpp   flash storage and the setup Wi-Fi page
 src/ota.cpp        GitHub-release updates
 scripts/build_info.py  stamps version and update repo at build time
 tools/strava_auth.py  one-time Strava sign-in
+tools/render_preview.py  renders docs/preview.png from the layout
 ```

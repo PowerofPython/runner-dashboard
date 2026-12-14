@@ -1,0 +1,198 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pillow>=10"]
+# ///
+"""Render docs/preview.png: what the 800x480 e-paper shows, pixel for pixel.
+
+Uses the same Adafruit GFX bitmap fonts and coordinates as src/screen.cpp, with
+sample stats. If you change the layout in screen.cpp, mirror it in draw_stats().
+
+    pio pkg install          # fetches Adafruit GFX (fonts) into .pio/libdeps
+    uv run tools/render_preview.py
+"""
+
+import glob
+import re
+from pathlib import Path
+
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parent.parent
+W, H, M = 800, 480, 40
+METERS_PER_MILE = 1609.344
+FEET_PER_METER = 3.28084
+
+# Sample data for the picture (not anyone's real stats).
+SAMPLE = dict(
+    year=2026, today="Sun Dec 13", updated="Updated 7:42 AM",
+    goal_miles=1500,
+    ytd_meters=1284.6 * METERS_PER_MILE, ytd_elev_m=12896, ytd_count=212,
+    recent_meters=96.2 * METERS_PER_MILE,
+    last_meters=6.2 * METERS_PER_MILE, last_elev_m=125.6, last_moving_sec=3646,
+    last_day="Sat Dec 12",
+)
+
+
+class GFXFont:
+    """Adafruit GFX font parsed from its header (Fonts/<name>.h)."""
+
+    def __init__(self, name: str):
+        hits = glob.glob(str(ROOT / ".pio/libdeps/*/Adafruit GFX Library*/**/Fonts" / f"{name}.h"),
+                         recursive=True)
+        if not hits:
+            raise SystemExit(f"{name}.h not found: run `pio pkg install` first")
+        src = Path(hits[0]).read_text()
+        bmp = re.search(r"Bitmaps\[\][^{]*\{(.*?)\};", src, re.S).group(1)
+        self.bitmap = [int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", bmp)]
+        glyphs = re.search(r"Glyphs\[\][^{]*\{(.*?)\};", src, re.S).group(1)
+        self.glyphs = [tuple(map(int, g)) for g in
+                       re.findall(r"\{\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\s*\}",
+                                  glyphs)]
+        self.first = int(re.search(r"Glyphs,\s*(0x[0-9A-Fa-f]+)", src).group(1), 16)
+
+
+class Canvas:
+    """Just enough of Adafruit_GFX to replay screen.cpp."""
+
+    def __init__(self):
+        self.img = Image.new("1", (W, H), 1)
+        self.px = self.img.load()
+        self.font, self.size = None, 1
+
+    def pixel(self, x, y):
+        if 0 <= x < W and 0 <= y < H:
+            self.px[x, y] = 0
+
+    def fill_rect(self, x, y, w, h):
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                self.pixel(xx, yy)
+
+    def draw_rect(self, x, y, w, h):
+        self.fill_rect(x, y, w, 1)
+        self.fill_rect(x, y + h - 1, w, 1)
+        self.fill_rect(x, y, 1, h)
+        self.fill_rect(x + w - 1, y, 1, h)
+
+    def hline(self, x, y, w):
+        self.fill_rect(x, y, w, 1)
+
+    def vline(self, x, y, h):
+        self.fill_rect(x, y, 1, h)
+
+    def _glyph(self, ch):
+        return self.font.glyphs[ord(ch) - self.font.first]
+
+    def text_width(self, s):
+        """Same as screen.cpp's textWidth(): getTextBounds() x1 + w."""
+        x, maxx, s_ = 0, -1, self.size
+        for ch in s:
+            off, gw, gh, xa, xo, yo = self._glyph(ch)
+            if gw and gh:
+                maxx = max(maxx, x + xo * s_ + gw * s_ - 1)
+            x += xa * s_
+        return maxx + 1
+
+    def print_at(self, x, y, s):
+        s_ = self.size
+        for ch in s:
+            off, gw, gh, xa, xo, yo = self._glyph(ch)
+            bit, bits = 0, 0
+            for yy in range(gh):
+                for xx in range(gw):
+                    if not bit & 7:
+                        bits = self.font.bitmap[off]
+                        off += 1
+                    if bits & 0x80:
+                        self.fill_rect(x + (xo + xx) * s_, y + (yo + yy) * s_, s_, s_)
+                    bits = (bits << 1) & 0xFF
+                    bit += 1
+            x += xa * s_
+
+    def print_right(self, x_right, y, s):
+        self.print_at(x_right - self.text_width(s), y, s)
+
+
+def commas(v, decimals):
+    return f"{v:,.{decimals}f}"
+
+
+def draw_stats(d, f, data):
+    miles = data["ytd_meters"] / METERS_PER_MILE
+    goal = data["goal_miles"]
+
+    d.font, d.size = f["SansBold12"], 1
+    d.print_at(M, 52, f"{data['year']} MILES")
+    d.font = f["Sans12"]
+    d.print_right(W - M, 52, data["today"])
+    d.fill_rect(M, 66, W - 2 * M, 3)
+
+    d.font, d.size = f["SansBold24"], 3
+    big = commas(miles, 1)
+    d.print_at(M - 6, 195, big)
+    big_right = M - 6 + d.text_width(big)
+    d.font, d.size = f["Sans12"], 1
+    d.print_at(big_right + 12, 195, "mi")
+
+    bar_y, bar_h, bar_w = 228, 28, W - 2 * M
+    d.draw_rect(M, bar_y, bar_w, bar_h)
+    d.draw_rect(M + 1, bar_y + 1, bar_w - 2, bar_h - 2)
+    frac = miles / goal if goal > 0 else 0
+    fill_w = int((bar_w - 8) * min(frac, 1.0))
+    if fill_w > 0:
+        d.fill_rect(M + 4, bar_y + 4, fill_w, bar_h - 8)
+
+    d.print_at(M, 288, f"{int(frac * 100)}% of {commas(goal, 0)} mi goal")
+    left = goal - miles
+    if left > 0:
+        d.print_right(W - M, 288, f"{commas(left, 0)} mi to go")
+    else:
+        d.print_right(W - M, 288, f"Goal smashed! +{commas(-left, 0)} mi")
+
+    d.hline(M, 306, W - 2 * M)
+    col = (M, 330, 540)
+    d.vline(col[1] - 20, 318, 82)
+    d.vline(col[2] - 20, 318, 82)
+    d.print_at(col[0], 342, "Climbed")
+    d.print_at(col[1], 342, "Runs")
+    d.print_at(col[2], 342, "Last 4 weeks")
+    d.font = f["SansBold24"]
+    d.print_at(col[0], 392, f"{commas(data['ytd_elev_m'] * FEET_PER_METER, 0)} ft")
+    d.print_at(col[1], 392, str(data["ytd_count"]))
+    d.print_at(col[2], 392, f"{commas(data['recent_meters'] / METERS_PER_MILE, 0)} mi")
+
+    d.hline(M, 412, W - 2 * M)
+    d.font = f["Sans12"]
+    run_mi = data["last_meters"] / METERS_PER_MILE
+    pace = round(data["last_moving_sec"] / run_mi)
+    d.print_at(M, 445, f"Last run: {commas(run_mi, 1)} mi, "
+                       f"{commas(data['last_elev_m'] * FEET_PER_METER, 0)} ft, "
+                       f"{pace // 60}:{pace % 60:02d}/mi, {data['last_day']}")
+    d.font = f["Sans9"]
+    d.print_right(W - M, 466, data["updated"])
+
+
+def main():
+    fonts = {
+        "Sans9": GFXFont("FreeSans9pt7b"),
+        "Sans12": GFXFont("FreeSans12pt7b"),
+        "SansBold12": GFXFont("FreeSansBold12pt7b"),
+        "SansBold24": GFXFont("FreeSansBold24pt7b"),
+    }
+    canvas = Canvas()
+    draw_stats(canvas, fonts, SAMPLE)
+
+    # E-paper look: warm paper white, soft black ink, thin bezel.
+    paper, ink, bezel = (236, 234, 227), (34, 34, 32), (44, 44, 42)
+    rgb = Image.new("RGB", (W, H), paper)
+    rgb.paste(Image.new("RGB", (W, H), ink), mask=canvas.img.convert("L").point(lambda p: 255 - p))
+    out = Image.new("RGB", (W + 16, H + 16), bezel)
+    out.paste(rgb, (8, 8))
+    dest = ROOT / "docs" / "preview.png"
+    dest.parent.mkdir(exist_ok=True)
+    out.save(dest, optimize=True)
+    print(f"Wrote {dest.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
