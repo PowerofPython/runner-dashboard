@@ -12,6 +12,10 @@ on:
   push:
     branches: [main]
 
+# PlatformIO version for CI builds. Bump by hand; Dependabot can't track it.
+env:
+  PLATFORMIO_VERSION: "6.2.0"
+
 permissions:
   contents: write
   pull-requests: write
@@ -39,20 +43,18 @@ jobs:
         with:
           ref: ${{ needs.release-please.outputs.tag_name }}
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
 
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-${{ hashFiles('platformio.ini') }}
+          key: pio-${{ env.PLATFORMIO_VERSION }}-${{ hashFiles('platformio.ini') }}
 
       - name: Build
         env:
           RELEASE_VERSION: ${{ needs.release-please.outputs.version }}
         run: |
-          pip install platformio
+          uv tool install "platformio==${PLATFORMIO_VERSION}"
           pio run -e esp32dev
 
       - name: Attach firmware to the release
