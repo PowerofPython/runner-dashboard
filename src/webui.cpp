@@ -11,6 +11,9 @@ static Settings* cfg = nullptr;
 static std::function<String()> statusLines;
 static std::function<void()> onSaved;
 static bool started = false;
+static String formToken;            // random per boot; must come back with every save
+static unsigned long lastSaveMs = 0;
+static const unsigned long MIN_SAVE_GAP_MS = 10000;  // limits redraws (panel wear, blocking)
 
 static String escape(const String& in) {
   String out;
@@ -48,7 +51,9 @@ static String page(const String& notice, bool isError) {
   }
   h += "<p class='status'>";
   h += statusLines ? statusLines() : String();
-  h += "</p><form method='post' action='/save'>"
+  h += "</p><form method='post' action='/save'><input type='hidden' name='t' value='";
+  h += formToken;
+  h += "'>"
        "<label>Yearly goal (miles)<input type='number' name='goal' min='1' max='20000' required value='";
   h += String(cfg->goalMiles);
   h += "'></label><label>Time zone (POSIX TZ)<input type='text' name='tz' maxlength='64' value='";
@@ -67,7 +72,37 @@ static bool validTz(const String& tz) {
   return true;
 }
 
+// The request must come from this clock's own page: its Origin (or Referer) must name this
+// device, and it must carry the per-boot form token. Stops other web pages opened on the
+// home network from changing settings behind someone's back (CSRF).
+// Requests must address this device by name or IP. Blocks DNS-rebinding pages, which
+// could otherwise read the form token through a hostname they control.
+static bool hostIsUs() {
+  String host = server.hostHeader();
+  int colon = host.indexOf(':');
+  if (colon >= 0) host = host.substring(0, colon);
+  host.toLowerCase();
+  return host == MDNS_HOSTNAME ".local" || host == WiFi.localIP().toString();
+}
+
+static bool fromOwnPage() {
+  if (!hostIsUs() || server.arg("t") != formToken) return false;
+  String origin = server.header("Origin");
+  if (!origin.length()) {
+    origin = server.header("Referer");
+    int slash = origin.indexOf('/', 8);  // keep scheme://host[:port]
+    if (slash > 0) origin = origin.substring(0, slash);
+  }
+  if (!origin.length()) return true;  // token matched; some browsers send neither header
+  String ip = "http://" + WiFi.localIP().toString();
+  return origin == "http://" MDNS_HOSTNAME ".local" || origin == ip;
+}
+
 static void handleSave() {
+  if (!fromOwnPage()) {
+    server.send(403, "text/html", page("That save didn't come from this page. Reload and try again.", true));
+    return;
+  }
   long goal = server.arg("goal").toInt();
   String tz = server.arg("tz");
   tz.trim();
@@ -81,6 +116,16 @@ static void handleSave() {
   }
 
   bool tzChanged = tz != cfg->tz;
+  if (!tzChanged && goal == cfg->goalMiles) {
+    server.sendHeader("Location", "/?saved=1");  // nothing to do: no flash write, no redraw
+    server.send(303);
+    return;
+  }
+  if (lastSaveMs && millis() - lastSaveMs < MIN_SAVE_GAP_MS) {
+    server.send(429, "text/html", page("The screen is still updating. Try again in a few seconds.", true));
+    return;
+  }
+  lastSaveMs = millis();
   cfg->goalMiles = (int)goal;
   cfg->tz = tz;
   settings::saveGoalAndTz(cfg->goalMiles, cfg->tz);
@@ -101,9 +146,19 @@ void webui::begin(Settings& c, std::function<String()> status, std::function<voi
   statusLines = std::move(status);
   onSaved = std::move(saved);
 
+  char tok[17];
+  snprintf(tok, sizeof(tok), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
+  formToken = tok;
+  static const char* headerKeys[] = {"Origin", "Referer"};
+  server.collectHeaders(headerKeys, 2);
+
   if (MDNS.begin(MDNS_HOSTNAME)) MDNS.addService("http", "tcp", 80);
 
   server.on("/", HTTP_GET, []() {
+    if (!hostIsUs()) {
+      server.send(421, "text/plain", "Use http://" MDNS_HOSTNAME ".local/");
+      return;
+    }
     bool saved = server.hasArg("saved");
     server.send(200, "text/html", page(saved ? "Saved. The screen is updating." : "", false));
   });
