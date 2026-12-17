@@ -119,6 +119,7 @@ static void poll() {
     showError("Strava problem", strava->lastError().substring(0, 60));
     return;
   }
+  ota::markHealthy();  // reached Strava: this firmware works
 
   bool stale = millis() - lastDrawMs >= MAX_HOURS_BETWEEN_REDRAWS * HOUR;
   if (!haveShown || !r.sameAs(shown) || stale || dayChangedSinceDraw()) {
@@ -133,11 +134,13 @@ void setup() {
   pinMode(SETUP_BUTTON_PIN, INPUT_PULLUP);
 
   screen::begin();
+  ota::beginHealthCheck();
   settings::load(cfg);
 
   bool wantSetup = setupRequested == SETUP_MAGIC;
   setupRequested = 0;
   if (!cfg.complete() || wantSetup) {
+    if (wantSetup) ota::markHealthy();  // someone chose setup; don't roll back under them
     enterSetup();
   }
 
@@ -173,6 +176,7 @@ static void checkSetupButton() {
 
 void loop() {
   checkSetupButton();
+  ota::checkHealthDeadline();
   unsigned long nowMs = millis();
 
   if (firstPoll || nowMs - lastPollMs >= POLL_INTERVAL_MIN * MINUTE) {

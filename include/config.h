@@ -27,6 +27,7 @@
 #define POLL_INTERVAL_MIN          15  // how often to ask Strava for new data
 #define MAX_HOURS_BETWEEN_REDRAWS  6   // redraw at least this often, even with no new runs
 #define OTA_CHECK_INTERVAL_HOURS   24
+#define ROLLBACK_DEADLINE_MIN      15  // a new update must get online within this, or roll back
 
 // ---- Defaults (changeable on the setup page) ----
 #define DEFAULT_TZ          "EST5EDT,M3.2.0,M11.1.0"  // POSIX TZ string, US Eastern
