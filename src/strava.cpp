@@ -6,7 +6,17 @@
 
 #include "certs.h"
 
-static const char* API = "https://www.strava.com/api/v3";
+// Strava is moving the API to a new host, available from 2027-01-04. The new base has
+// no /api/v3 path, so the same paths ("/athlete", ...) work under either base. No removal
+// date has been announced for the old base, so it stays as the fallback. OAuth stays on
+// www.strava.com: the docs give no new host for /oauth/token.
+static const char* API_NEW = "https://api-v3.strava.com";
+static const char* API_OLD = "https://www.strava.com/api/v3";
+static const char* TOKEN_URL = "https://www.strava.com/oauth/token";
+// While on the old base, give the new one another try this often.
+static const unsigned long NEW_HOST_RETRY_MS = 6UL * 60 * 60 * 1000;
+
+static const int JSON_ERROR = -1000;  // clear of HTTPClient's own negative error codes
 
 static String urlEncode(const String& in) {
   static const char* hex = "0123456789ABCDEF";
@@ -61,7 +71,7 @@ static int request(const String& url, const String& bearer, const String* form,
   http.end();
   if (e) {
     err = path + " JSON: " + e.c_str();
-    return -2;
+    return JSON_ERROR;
   }
   return code;
 }
@@ -77,7 +87,7 @@ bool StravaClient::ensureToken() {
   filter["refresh_token"] = true;
   filter["expires_in"] = true;
   JsonDocument doc;
-  if (request("https://www.strava.com/oauth/token", "", &form, doc, &filter, err_) != 200) {
+  if (request(TOKEN_URL, "", &form, doc, &filter, err_) != 200) {
     accessToken_ = "";
     return false;
   }
@@ -94,6 +104,28 @@ bool StravaClient::ensureToken() {
     Serial.println("Strava: saved new refresh token");
   }
   return accessToken_.length() > 0;
+}
+
+// True when the host itself looks unusable (DNS, TCP or TLS failure, or no such path),
+// as opposed to an answer from Strava such as 401 or 429.
+static bool hostUnusable(int code) {
+  return (code < 0 && code != JSON_ERROR) || code == 404;
+}
+
+int StravaClient::api(const String& path, JsonDocument& out, JsonDocument* filter) {
+  if (useOldHost_ && millis() - oldHostSinceMs_ >= NEW_HOST_RETRY_MS) useOldHost_ = false;
+
+  for (int attempt = 0; attempt < 2; attempt++) {
+    const char* base = useOldHost_ ? API_OLD : API_NEW;
+    int code = request(String(base) + path, accessToken_, nullptr, out, filter, err_);
+    if (!hostUnusable(code) || attempt == 1) return code;
+
+    useOldHost_ = !useOldHost_;
+    if (useOldHost_) oldHostSinceMs_ = millis();
+    Serial.printf("Strava: %s failed (%d), trying %s\n", base, code,
+                  useOldHost_ ? API_OLD : API_NEW);
+  }
+  return -1;  // not reached
 }
 
 static bool isRun(const char* sportType) {
@@ -113,7 +145,7 @@ bool StravaClient::fetch(RunStats& out) {
     JsonDocument filter;
     filter["id"] = true;
     JsonDocument doc;
-    int code = request(String(API) + "/athlete", accessToken_, nullptr, doc, &filter, err_);
+    int code = api("/athlete", doc, &filter);
     if (code != 200) return fail(code);
     athleteId_ = doc["id"].as<uint64_t>();
   }
@@ -121,8 +153,8 @@ bool StravaClient::fetch(RunStats& out) {
   RunStats r;
 
   {
-    char url[96];
-    snprintf(url, sizeof(url), "%s/athletes/%llu/stats", API, (unsigned long long)athleteId_);
+    char path[48];
+    snprintf(path, sizeof(path), "/athletes/%llu/stats", (unsigned long long)athleteId_);
     JsonDocument filter;
     for (const char* k : {"ytd_run_totals", "recent_run_totals"}) {
       filter[k]["count"] = true;
@@ -131,7 +163,7 @@ bool StravaClient::fetch(RunStats& out) {
       filter[k]["elevation_gain"] = true;
     }
     JsonDocument doc;
-    int code = request(url, accessToken_, nullptr, doc, &filter, err_);
+    int code = api(path, doc, &filter);
     if (code != 200) return fail(code);
 
     JsonObject ytd = doc["ytd_run_totals"];
@@ -152,8 +184,7 @@ bool StravaClient::fetch(RunStats& out) {
     f["moving_time"] = true;
     f["start_date_local"] = true;
     JsonDocument doc;
-    int code = request(String(API) + "/athlete/activities?per_page=10", accessToken_, nullptr,
-                       doc, &filter, err_);
+    int code = api("/athlete/activities?per_page=10", doc, &filter);
     if (code != 200) return fail(code);
 
     for (JsonObject a : doc.as<JsonArray>()) {  // newest first
