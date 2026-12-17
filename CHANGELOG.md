@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.2.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.1.0...v1.2.0) (2026-12-17)
+
+
+### Features
+
+* **ota:** roll back an update that can't get online ([3b77894](https://github.com/PowerofPython/runner-dashboard/commit/3b77894502cc6c9c7608c2d7be676610cc77ea88))
+
+
+### Bug fixes
+
+* **display:** power the panel through the HAT's PWR pin ([2796a12](https://github.com/PowerofPython/runner-dashboard/commit/2796a12fd7fc48e9ae488a99896adaaa4ee29871))
+* **ota:** only install firmware from this repo's releases ([61a3614](https://github.com/PowerofPython/runner-dashboard/commit/61a3614187ddb68a04a68eaa1c89a785cfd7976c))
+* **settings:** block cross-site and rebinding requests to the settings page ([87e97a1](https://github.com/PowerofPython/runner-dashboard/commit/87e97a1c61e17486d32d3e85565329420faa9af8))
+* **setup:** password-protect the setup Wi-Fi and restart into setup ([3f487d0](https://github.com/PowerofPython/runner-dashboard/commit/3f487d0b120dc15ad15dbb4af6a0e755f490485f))
+* **setup:** reopen setup with a 3-second BOOT hold while running ([7d49e51](https://github.com/PowerofPython/runner-dashboard/commit/7d49e51ba228d78c3a5cac5a67bb9c0f98dd9594))
+* **strava:** still show yearly stats when the latest run can't be read ([67416b8](https://github.com/PowerofPython/runner-dashboard/commit/67416b82f1d8cb83904472c00e652d5f0422af47))
+* **wifi:** say why the Wi-Fi connection failed ([941c051](https://github.com/PowerofPython/runner-dashboard/commit/941c051d060dac11a6fe6884bcdf6409292f46e5))
+
+
+### Documentation
+
+* describe the setup password, rollback, and security model ([195af07](https://github.com/PowerofPython/runner-dashboard/commit/195af078bdcdb58cb44f89da9929b4a373ee16a2))
+
 ## [1.1.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.0.1...v1.1.0) (2026-12-17)
 
 
