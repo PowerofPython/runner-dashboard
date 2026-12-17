@@ -185,7 +185,13 @@ bool StravaClient::fetch(RunStats& out) {
     f["start_date_local"] = true;
     JsonDocument doc;
     int code = api("/athlete/activities?per_page=10", doc, &filter);
-    if (code != 200) return fail(code);
+    if (code != 200) {
+      // The yearly totals are the point of the clock, so still show them. The stats call
+      // above just worked with this token, so a 401 here means the sign-in lacked the
+      // activity permission (re-run tools/strava_auth.py with both boxes ticked).
+      Serial.println("Strava: no latest run (" + err_ + ")");
+      doc.clear();
+    }
 
     for (JsonObject a : doc.as<JsonArray>()) {  // newest first
       if (!isRun(a["sport_type"])) continue;
