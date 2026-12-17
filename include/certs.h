@@ -1,6 +1,8 @@
 #pragma once
 // Root CAs used to verify HTTPS connections.
-//   www.strava.com                      -> Go Daddy Root G2
+//   www.strava.com                      -> Go Daddy Root G2 (via the GoDaddy TLS Root CA - R1 cross-sign)
+//   api-v3.strava.com                   -> not yet known: the host does not resolve before 2027-01-04.
+//                                          Until its root is added, strava.cpp falls back to www.strava.com.
 //   github.com                          -> USERTrust ECC (RSA kept as fallback)
 //   release-assets.githubusercontent.com -> ISRG Root X1
 // If a host changes CA, add its root here and ship it via OTA *before* the old one stops working.

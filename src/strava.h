@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include "settings.h"
 
 struct RunStats {
@@ -32,9 +33,12 @@ class StravaClient {
 
  private:
   bool ensureToken();
+  int api(const String& path, JsonDocument& out, JsonDocument* filter);
   Settings& s_;
   String accessToken_;
   unsigned long tokenExpiresMs_ = 0;
   uint64_t athleteId_ = 0;
   String err_;
+  bool useOldHost_ = false;  // new API host failed; using www.strava.com/api/v3
+  unsigned long oldHostSinceMs_ = 0;
 };
