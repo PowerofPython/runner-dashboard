@@ -120,18 +120,28 @@ static String pageHtml(const Settings& s) {
   return h;
 }
 
+String settings::startSetupAp() {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_AP);  // radio on first: esp_random() is only truly random with RF enabled
+  delay(100);
+  // 10 characters from an alphabet without look-alikes (0/o, 1/l/i): about 49 bits.
+  static const char alphabet[] = "abcdefghjkmnpqrstuvwxyz23456789";
+  String pass;
+  for (int i = 0; i < 10; i++) pass += alphabet[esp_random() % (sizeof(alphabet) - 1)];
+  WiFi.softAP(SETUP_AP_NAME, pass.c_str());
+  delay(200);
+  Serial.printf("Setup portal on '%s' at %s (password shown on screen)\n", SETUP_AP_NAME,
+                WiFi.softAPIP().toString().c_str());
+  return pass;
+}
+
 void settings::runSetupPortal(const Settings& current) {
   static Settings s;
   s = current;
   static WebServer server(80);
   static DNSServer dns;
 
-  WiFi.mode(WIFI_AP);
-  WiFi.softAP(SETUP_AP_NAME);
-  delay(200);
   dns.start(53, "*", WiFi.softAPIP());  // captive portal: any hostname -> this page
-  Serial.printf("Setup portal on '%s' at %s\n", SETUP_AP_NAME,
-                WiFi.softAPIP().toString().c_str());
 
   auto keepIfBlank = [](const String& incoming, const String& saved) {
     return incoming.length() ? incoming : saved;
@@ -161,9 +171,14 @@ void settings::runSetupPortal(const Settings& current) {
   server.onNotFound([&]() { server.send(200, "text/html", pageHtml(s)); });
   server.begin();
 
+  const unsigned long started = millis();
   for (;;) {
     dns.processNextRequest();
     server.handleClient();
+    if (millis() - started > SETUP_TIMEOUT_MIN * 60UL * 1000UL) {
+      Serial.println("Setup timed out; restarting");
+      ESP.restart();
+    }
     delay(2);
   }
 }

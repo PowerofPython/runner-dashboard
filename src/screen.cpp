@@ -176,6 +176,29 @@ void screen::showStats(const RunStats& r, int goalMiles) {
   display.hibernate();  // panel holds the image with no power
 }
 
+void screen::showSetup(const char* apName, const String& password, int timeoutMin) {
+  display.setFullWindow();
+  display.firstPage();
+  do {
+    display.fillScreen(GxEPD_WHITE);
+    display.setTextSize(1);
+    display.setFont(&FreeSansBold24pt7b);
+    printAt(M, 90, "Setup");
+    display.setFont(&FreeSans12pt7b);
+    printAt(M, 150, String("1. On your phone, join Wi-Fi \"") + apName + "\"");
+    printAt(M, 190, "    with this password:");
+    display.setFont(&FreeSansBold24pt7b);
+    printAt(M + 30, 260, password);
+    display.setFont(&FreeSans12pt7b);
+    printAt(M, 330, "2. The setup page opens. If not, go to http://192.168.4.1");
+    printAt(M, 370, "3. Fill it in and tap Save and restart.");
+    display.setFont(&FreeSans9pt7b);
+    printAt(M, 440, "Setup closes after " + String(timeoutMin) +
+                        " minutes. Hold BOOT for 3 seconds to open it again.");
+  } while (display.nextPage());
+  display.hibernate();
+}
+
 void screen::showMessage(const String& title, const String& line1, const String& line2) {
   display.setFullWindow();
   display.firstPage();
