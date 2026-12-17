@@ -9,13 +9,25 @@
 #include "config.h"
 #include "screen.h"
 
-// "1.2.3" -> 1002003 (each part 0..999)
+// "1.2.3" -> 1002003 (each part 0..999; anything else is treated as invalid)
 [[maybe_unused]] static long versionNumber(const char* v) {
   int a = 0, b = 0, c = 0;
   if (v && *v == 'v') v++;
   if (!v || sscanf(v, "%d.%d.%d", &a, &b, &c) < 1) return -1;
+  if (a < 0 || b < 0 || c < 0 || a > 999 || b > 999 || c > 999) return -1;
   return a * 1000000L + b * 1000L + c;
 }
+
+#ifdef OTA_REPO
+// Only install images published as this repo's own release assets, e.g.
+// https://github.com/<owner>/<repo>/releases/download/v1.2.3/firmware.bin
+// (GitHub then redirects to its asset host, which the CA bundle covers).
+[[maybe_unused]] static bool trustedBinUrl(const String& url) {
+  static const char* prefix = "https://github.com/" OTA_REPO "/releases/download/v";
+  return url.startsWith(prefix) && url.endsWith("/firmware.bin") && url.indexOf("..") < 0 &&
+         url.indexOf('?') < 0 && url.indexOf('#') < 0 && url.indexOf('@') < 0;
+}
+#endif
 
 bool ota::checkAndUpdate() {
 #ifndef OTA_MANIFEST_URL
@@ -52,7 +64,11 @@ bool ota::checkAndUpdate() {
   long have = versionNumber(FIRMWARE_VERSION);
   long want = versionNumber(latest.c_str());
   Serial.printf("OTA: running %s, latest %s\n", FIRMWARE_VERSION, latest.c_str());
-  if (want <= have || !binUrl.startsWith("https://")) return false;
+  if (want <= have) return false;
+  if (!trustedBinUrl(binUrl)) {
+    Serial.println("OTA: refusing firmware URL outside this repo's releases");
+    return false;
+  }
 
   // 2. Download and flash into the spare app slot; the running slot stays intact
   //    until the new image has been written and verified.
