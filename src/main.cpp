@@ -26,6 +26,17 @@ static bool showingError = false;
 static const unsigned long MINUTE = 60UL * 1000UL;
 static const unsigned long HOUR = 60UL * MINUTE;
 
+// Plain-language reason for a failed connection, for the serial log and the error screen.
+static const char* wifiProblem(wl_status_t st) {
+  switch (st) {
+    case WL_NO_SSID_AVAIL: return "network not found (check the name; it must be 2.4 GHz)";
+    case WL_CONNECT_FAILED: return "wrong password or the router refused it";
+    case WL_CONNECTION_LOST: return "connection lost";
+    case WL_DISCONNECTED: return "no answer from the router (password or signal)";
+    default: return "couldn't connect";
+  }
+}
+
 static bool connectWiFi(unsigned long timeoutMs = 20000) {
   if (WiFi.status() == WL_CONNECTED) return true;
   WiFi.setHostname(MDNS_HOSTNAME);  // must come before mode()/begin()
@@ -33,8 +44,9 @@ static bool connectWiFi(unsigned long timeoutMs = 20000) {
   WiFi.begin(cfg.wifiSsid.c_str(), cfg.wifiPass.c_str());
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) delay(250);
-  Serial.printf("Wi-Fi: %s\n", WiFi.status() == WL_CONNECTED ? "connected" : "failed");
-  return WiFi.status() == WL_CONNECTED;
+  wl_status_t st = WiFi.status();
+  Serial.printf("Wi-Fi: %s\n", st == WL_CONNECTED ? "connected" : wifiProblem(st));
+  return st == WL_CONNECTED;
 }
 
 static void draw(const RunStats& r);
@@ -87,7 +99,7 @@ static bool dayChangedSinceDraw() {
 
 static void poll() {
   if (!connectWiFi()) {
-    showError("No Wi-Fi", "Can't connect to \"" + cfg.wifiSsid + "\".");
+    showError("No Wi-Fi", "\"" + cfg.wifiSsid + "\": " + wifiProblem(WiFi.status()));
     return;
   }
 
