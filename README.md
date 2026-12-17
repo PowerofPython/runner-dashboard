@@ -57,7 +57,7 @@ pio run -t upload && pio device monitor
    ```
 
    It prints a **refresh token**. Leave both permission boxes ticked.
-3. Power on the clock. With no settings saved it shows a setup screen. On a phone, join the Wi-Fi network `RunnerClock-Setup`; the setup page opens (or browse to `http://192.168.4.1`). Enter the home Wi-Fi, the client ID, client secret, refresh token, yearly goal, and time zone, then save.
+3. Power on the clock. With no settings saved it shows a setup screen. On a phone, join the Wi-Fi network `RunnerClock-Setup` using the **password shown on the screen** (a new random one each time); the setup page opens (or browse to `http://192.168.4.1`). Setup closes after 10 minutes if nothing is saved. Enter the home Wi-Fi, the client ID, client secret, refresh token, yearly goal, and time zone, then save.
 
 ### Changing the goal
 
@@ -79,13 +79,22 @@ Settings live in the ESP32's flash, not in the firmware, so the published firmwa
 
 ## Over-the-air updates
 
-Once a day (and at power-on) the clock reads `manifest.json` from this repo's **latest GitHub release** and installs it if its version is higher than the running one. The update is written to the spare app partition, so a failed download leaves the current firmware running.
+Once a day (and at power-on) the clock reads `manifest.json` from this repo's **latest GitHub release** and installs it if its version is higher than the running one. The update is written to the spare app partition, so a failed download leaves the current firmware running. A new version then has to prove itself: if it can't reach Strava or GitHub within 15 minutes, or crashes first, the clock rolls back to the previous version on its own.
+
+The clock only installs `firmware.bin` from this repo's own release downloads (`https://github.com/<owner>/<repo>/releases/download/v…/firmware.bin`), so protect the GitHub account (2FA with a passkey or security key): whoever can publish releases here can update every clock.
 
 The version and the repository to update from are stamped in at build time by [`scripts/build_info.py`](scripts/build_info.py), so neither is hard-coded. Local builds are `<latest tag>-dev`.
 
 The repository must be **public** for clocks to download releases without a token.
 
 HTTPS connections are checked against the root certificates in [`include/certs.h`](include/certs.h) (Go Daddy G2 for Strava, USERTrust for github.com, ISRG Root X1 for GitHub's download host). If one of those sites changes certificate authority, add the new root and ship it via OTA *before* the old one stops working.
+
+## Security notes
+
+- **Secrets live only on the clock**, unencrypted in its flash. Anyone with the clock and a USB cable could read them. If a clock is lost or given away, revoke its access at <https://www.strava.com/settings/apps> and change the Wi-Fi password if needed.
+- **The setup network** is WPA2 with a random password shown on the screen, and closes after 10 minutes.
+- **The settings page** (`runner-clock.local`) only changes the goal and time zone, and only accepts saves from its own page (a per-boot form token plus Origin and Host checks), so other web pages on the network can't change it.
+- **Release builds** run with a read-only token and no cache; only a separate upload step can write to releases. Actions are pinned to commit SHAs and libraries to exact versions.
 
 ## Releases and commit messages
 
