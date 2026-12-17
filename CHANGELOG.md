@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.0.1...v1.1.0) (2026-12-17)
+
+
+### Features
+
+* **settings:** change the goal from a page on the home Wi-Fi ([085ad5a](https://github.com/PowerofPython/runner-dashboard/commit/085ad5a31378c2da76709f48800e1047c81be5af))
+
+
+### Bug fixes
+
+* **strava:** use the new api-v3.strava.com base URL ([88904d5](https://github.com/PowerofPython/runner-dashboard/commit/88904d559e9938d1a8bb9bc1559883ecca087311))
+
 ## [1.0.1](https://github.com/PowerofPython/runner-dashboard/compare/v1.0.0...v1.0.1) (2026-12-14)
 
 
