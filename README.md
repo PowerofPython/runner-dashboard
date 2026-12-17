@@ -27,9 +27,14 @@ A desk "runner's clock": a 7.5" e-paper screen in a picture frame that shows the
 | DIN | GPIO 23 |
 | CLK | GPIO 18 |
 | CS | GPIO 5 |
-| DC | GPIO 17 |
-| RST | GPIO 16 |
+| DC | GPIO 17 (often labelled **TX2**) |
+| RST | GPIO 16 (often labelled **RX2**) |
 | BUSY | GPIO 4 |
+| PWR | GPIO 21 (only on newer HATs with a 9-pin header) |
+
+The firmware drives PWR high to switch the panel on. If your HAT has no PWR pin, nothing else changes; if you'd rather wire PWR straight to 3V3, set `EPD_PWR` to `-1` in `include/config.h`.
+
+If the screen never changes and the serial monitor prints `Busy Timeout!`, the panel isn't finishing its power-up: check PWR first, then reseat the ribbon (contacts down, pushed fully in, latch closed).
 
 Pins are set in [`include/config.h`](include/config.h).
 

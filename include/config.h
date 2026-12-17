@@ -1,11 +1,14 @@
 #pragma once
 
 // ---- Display wiring: Waveshare Universal e-Paper Driver HAT -> ESP32 DevKit ----
-// VCC -> 3V3, GND -> GND, DIN -> GPIO23, CLK -> GPIO18 (hardware SPI)
+// VCC -> 3V3, GND -> GND, DIN -> GPIO23, CLK -> GPIO18 (hardware SPI), PWR -> GPIO21
 #define EPD_CS   5
 #define EPD_DC   17
 #define EPD_RST  16
 #define EPD_BUSY 4
+// Newer driver HATs (rev 2.3+) have a PWR pin that switches the panel's power.
+// The firmware drives it high. Set to -1 if PWR is wired straight to 3V3 or absent.
+#define EPD_PWR  21
 
 // ---- Setup mode ----
 // Hold the BOOT button while powering on (or pressing EN) to reopen the setup page.

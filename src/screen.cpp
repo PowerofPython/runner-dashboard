@@ -20,6 +20,12 @@ static const double METERS_PER_MILE = 1609.344;
 static const double FEET_PER_METER = 3.28084;
 
 void screen::begin() {
+#if EPD_PWR >= 0
+  // Switch the panel's power on (the HAT's PWR pin drives a load switch, not the panel itself).
+  pinMode(EPD_PWR, OUTPUT);
+  digitalWrite(EPD_PWR, HIGH);
+  delay(10);
+#endif
   // 2 ms reset pulse suits Waveshare's driver boards.
   display.init(115200, true, 2, false);
   display.setRotation(0);
