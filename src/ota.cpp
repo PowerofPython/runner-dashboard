@@ -4,6 +4,7 @@
 #include <HTTPClient.h>
 #include <HTTPUpdate.h>
 #include <WiFiClientSecure.h>
+#include <esp_ota_ops.h>
 
 #include "certs.h"
 #include "config.h"
@@ -50,6 +51,7 @@ bool ota::checkAndUpdate() {
       http.end();
       return false;
     }
+    ota::markHealthy();  // reached GitHub over HTTPS: this firmware works
     JsonDocument doc;
     DeserializationError e = deserializeJson(doc, http.getString());
     http.end();
@@ -83,4 +85,38 @@ bool ota::checkAndUpdate() {
   // On success the board reboots inside update().
   return true;
 #endif
+}
+
+// ---------------- Rollback ----------------
+
+// Tell the Arduino core not to mark a new image valid at boot; we do it in markHealthy().
+extern "C" bool verifyRollbackLater() { return true; }
+
+static bool pendingVerify = false;
+static unsigned long bootMs = 0;
+
+void ota::beginHealthCheck() {
+  bootMs = millis();
+  esp_ota_img_states_t state;
+  const esp_partition_t* running = esp_ota_get_running_partition();
+  if (esp_ota_get_state_partition(running, &state) == ESP_OK && state == ESP_OTA_IMG_PENDING_VERIFY) {
+    pendingVerify = true;
+    Serial.printf("OTA: new firmware %s on trial for %d min\n", FIRMWARE_VERSION, ROLLBACK_DEADLINE_MIN);
+  }
+}
+
+void ota::markHealthy() {
+  if (!pendingVerify) return;
+  pendingVerify = false;
+  esp_ota_mark_app_valid_cancel_rollback();
+  Serial.println("OTA: new firmware confirmed");
+}
+
+void ota::checkHealthDeadline() {
+  if (pendingVerify && millis() - bootMs > ROLLBACK_DEADLINE_MIN * 60UL * 1000UL) {
+    Serial.println("OTA: new firmware never got online; rolling back");
+    screen::showMessage("Rolling back", "The last update couldn't get online,",
+                        "so the clock is going back to the previous version.");
+    esp_ota_mark_app_invalid_rollback_and_reboot();
+  }
 }
