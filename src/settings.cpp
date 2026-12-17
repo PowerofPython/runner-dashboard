@@ -55,6 +55,14 @@ void settings::saveRefreshToken(const String& token) {
   p.end();
 }
 
+void settings::saveGoalAndTz(int goalMiles, const String& tz) {
+  Preferences p;
+  p.begin(NS, false);
+  p.putInt("goal", goalMiles);
+  p.putString("tz", tz);
+  p.end();
+}
+
 // ---------------- Setup portal ----------------
 
 static String htmlEscape(const String& in) {

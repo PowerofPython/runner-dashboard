@@ -12,6 +12,9 @@
 #define SETUP_BUTTON_PIN 0
 #define SETUP_AP_NAME    "RunnerClock-Setup"
 
+// ---- Settings page on the home Wi-Fi: http://runner-clock.local ----
+#define MDNS_HOSTNAME    "runner-clock"
+
 // ---- Timing ----
 #define POLL_INTERVAL_MIN          15  // how often to ask Strava for new data
 #define MAX_HOURS_BETWEEN_REDRAWS  6   // redraw at least this often, even with no new runs
