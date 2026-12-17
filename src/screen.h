@@ -6,4 +6,6 @@ namespace screen {
 void begin();
 void showStats(const RunStats& r, int goalMiles);
 void showMessage(const String& title, const String& line1, const String& line2 = "");
+// Setup instructions with the setup Wi-Fi password in large type.
+void showSetup(const char* apName, const String& password, int timeoutMin);
 }  // namespace screen

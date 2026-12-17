@@ -16,6 +16,9 @@
 #define SETUP_BUTTON_PIN 0
 #define SETUP_HOLD_MS    3000
 #define SETUP_AP_NAME    "RunnerClock-Setup"
+// The setup network gets a fresh random WPA2 password each time, shown on the screen,
+// and closes (restarts the clock) if nothing is saved within this many minutes.
+#define SETUP_TIMEOUT_MIN 10
 
 // ---- Settings page on the home Wi-Fi: http://runner-clock.local ----
 #define MDNS_HOSTNAME    "runner-clock"

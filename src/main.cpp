@@ -12,6 +12,10 @@
 #include "webui.h"
 
 static Settings cfg;
+
+// Survives ESP.restart() (not a power cut): asks the next boot to open setup.
+static const uint32_t SETUP_MAGIC = 0x5E7A9C01;
+RTC_NOINIT_ATTR static uint32_t setupRequested;
 static StravaClient* strava = nullptr;
 
 static RunStats shown;
@@ -75,6 +79,12 @@ static void startWebUiOnce() {
   });
 }
 
+[[noreturn]] static void enterSetup() {
+  String pass = settings::startSetupAp();
+  screen::showSetup(SETUP_AP_NAME, pass, SETUP_TIMEOUT_MIN);
+  settings::runSetupPortal(cfg);  // reboots when saved or timed out
+}
+
 static void showError(const String& title, const String& detail) {
   // Keep the last good stats on screen; only show errors before we have any.
   if (haveShown || showingError) return;
@@ -125,10 +135,10 @@ void setup() {
   screen::begin();
   settings::load(cfg);
 
-  if (!cfg.complete()) {
-    screen::showMessage("Setup", "On your phone, join Wi-Fi \"" SETUP_AP_NAME "\",",
-                        "then open http://192.168.4.1 if the page doesn't pop up.");
-    settings::runSetupPortal(cfg);  // reboots when saved
+  bool wantSetup = setupRequested == SETUP_MAGIC;
+  setupRequested = 0;
+  if (!cfg.complete() || wantSetup) {
+    enterSetup();
   }
 
   setenv("TZ", cfg.tz.c_str(), 1);
@@ -154,11 +164,11 @@ static void checkSetupButton() {
   }
   if (!pressedSince) pressedSince = millis();
   if (millis() - pressedSince < SETUP_HOLD_MS) return;
-  Serial.println("BOOT held: opening setup page");
-  WiFi.disconnect(true);
-  screen::showMessage("Setup", "On your phone, join Wi-Fi \"" SETUP_AP_NAME "\",",
-                      "then open http://192.168.4.1 if the page doesn't pop up.");
-  settings::runSetupPortal(cfg);  // reboots when saved
+  // Restart straight into setup rather than starting it here: the home-network settings
+  // page already holds port 80 (and the station connection), which the setup page needs.
+  Serial.println("BOOT held: restarting into setup");
+  setupRequested = SETUP_MAGIC;
+  ESP.restart();
 }
 
 void loop() {

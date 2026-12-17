@@ -25,6 +25,10 @@ void save(const Settings& s);
 void saveRefreshToken(const String& token);
 // From the home-network settings page.
 void saveGoalAndTz(int goalMiles, const String& tz);
-// Starts a Wi-Fi access point with a setup page. Never returns: reboots after saving.
+// Starts the setup Wi-Fi access point with a new random WPA2 password and returns it
+// (to show on the screen). Then call runSetupPortal().
+String startSetupAp();
+// Serves the setup page on that access point. Never returns: reboots after saving, or
+// after SETUP_TIMEOUT_MIN minutes with nothing saved.
 [[noreturn]] void runSetupPortal(const Settings& current);
 }  // namespace settings
