@@ -11,8 +11,10 @@
 #define EPD_PWR  21
 
 // ---- Setup mode ----
-// Hold the BOOT button while powering on (or pressing EN) to reopen the setup page.
+// Hold the BOOT button for 3 seconds while the clock is running to reopen the setup page.
+// (Not at power-on: GPIO0 low during reset puts the ESP32 into flash-download mode.)
 #define SETUP_BUTTON_PIN 0
+#define SETUP_HOLD_MS    3000
 #define SETUP_AP_NAME    "RunnerClock-Setup"
 
 // ---- Settings page on the home Wi-Fi: http://runner-clock.local ----

@@ -78,7 +78,7 @@ static void startWebUiOnce() {
 static void showError(const String& title, const String& detail) {
   // Keep the last good stats on screen; only show errors before we have any.
   if (haveShown || showingError) return;
-  screen::showMessage(title, detail, "Hold BOOT while powering on to change settings.");
+  screen::showMessage(title, detail, "Hold BOOT for 3 seconds to change settings.");
   showingError = true;
 }
 
@@ -125,7 +125,7 @@ void setup() {
   screen::begin();
   settings::load(cfg);
 
-  if (!cfg.complete() || digitalRead(SETUP_BUTTON_PIN) == LOW) {
+  if (!cfg.complete()) {
     screen::showMessage("Setup", "On your phone, join Wi-Fi \"" SETUP_AP_NAME "\",",
                         "then open http://192.168.4.1 if the page doesn't pop up.");
     settings::runSetupPortal(cfg);  // reboots when saved
@@ -145,7 +145,24 @@ void setup() {
   lastOtaMs = millis();
 }
 
+// Holding BOOT for SETUP_HOLD_MS reopens the setup page (Wi-Fi and Strava details).
+static void checkSetupButton() {
+  static unsigned long pressedSince = 0;
+  if (digitalRead(SETUP_BUTTON_PIN) == HIGH) {
+    pressedSince = 0;
+    return;
+  }
+  if (!pressedSince) pressedSince = millis();
+  if (millis() - pressedSince < SETUP_HOLD_MS) return;
+  Serial.println("BOOT held: opening setup page");
+  WiFi.disconnect(true);
+  screen::showMessage("Setup", "On your phone, join Wi-Fi \"" SETUP_AP_NAME "\",",
+                      "then open http://192.168.4.1 if the page doesn't pop up.");
+  settings::runSetupPortal(cfg);  // reboots when saved
+}
+
 void loop() {
+  checkSetupButton();
   unsigned long nowMs = millis();
 
   if (firstPoll || nowMs - lastPollMs >= POLL_INTERVAL_MIN * MINUTE) {

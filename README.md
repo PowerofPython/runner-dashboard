@@ -67,7 +67,7 @@ Once the clock is on the home Wi-Fi, open **http://runner-clock.local** on any p
 
 The page never shows or changes the Wi-Fi or Strava details. Anyone on the home network can change the goal, which is fine for a desk clock.
 
-To change the Wi-Fi or Strava details, hold the **BOOT** button while pressing **EN** or plugging it in to reopen the setup page.
+To change the Wi-Fi or Strava details, **hold the BOOT button for about 3 seconds** while the clock is running, until the screen shows **Setup**. (Don't hold BOOT while plugging in or pressing EN: that starts the ESP32's flashing mode instead; tap EN to get out of it.)
 
 Settings live in the ESP32's flash, not in the firmware, so the published firmware holds no passwords. For desk testing you can copy `include/secrets.example.h` to `include/secrets.h` (git-ignored) to pre-fill them.
 
