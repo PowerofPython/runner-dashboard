@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/PowerofPython/runner-dashboard/compare/v1.2.0...v1.2.1) (2026-12-17)
+
+
+### Bug fixes
+
+* **tools:** check OAuth state in the Strava sign-in helper ([ccb438d](https://github.com/PowerofPython/runner-dashboard/commit/ccb438d6a9c2251c39936a61e216d46613e30a89))
+
 ## [1.2.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.1.0...v1.2.0) (2026-12-17)
 
 
