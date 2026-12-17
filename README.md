@@ -54,7 +54,15 @@ pio run -t upload && pio device monitor
    It prints a **refresh token**. Leave both permission boxes ticked.
 3. Power on the clock. With no settings saved it shows a setup screen. On a phone, join the Wi-Fi network `RunnerClock-Setup`; the setup page opens (or browse to `http://192.168.4.1`). Enter the home Wi-Fi, the client ID, client secret, refresh token, yearly goal, and time zone, then save.
 
-To change settings later (new Wi-Fi, new goal), hold the **BOOT** button while pressing **EN** or plugging it in.
+### Changing the goal
+
+Strava's API doesn't expose the goals set in the Strava app, so the clock keeps its own yearly goal.
+
+Once the clock is on the home Wi-Fi, open **http://runner-clock.local** on any phone or computer on that network. The page shows the current miles and lets you change the **yearly goal** and **time zone**; the screen redraws as soon as you save. If `.local` names don't work on a device (some older Android phones), use the clock's IP address from your router's device list instead.
+
+The page never shows or changes the Wi-Fi or Strava details. Anyone on the home network can change the goal, which is fine for a desk clock.
+
+To change the Wi-Fi or Strava details, hold the **BOOT** button while pressing **EN** or plugging it in to reopen the setup page.
 
 Settings live in the ESP32's flash, not in the firmware, so the published firmware holds no passwords. For desk testing you can copy `include/secrets.example.h` to `include/secrets.h` (git-ignored) to pre-fill them.
 
@@ -103,6 +111,7 @@ src/main.cpp       polling loop, Wi-Fi, redraw rules
 src/strava.cpp     token refresh, stats + latest run
 src/screen.cpp     e-paper layout (800×480)
 src/settings.cpp   flash storage and the setup Wi-Fi page
+src/webui.cpp      goal and time zone page at runner-clock.local
 src/ota.cpp        GitHub-release updates
 scripts/build_info.py  stamps version and update repo at build time
 tools/strava_auth.py  one-time Strava sign-in

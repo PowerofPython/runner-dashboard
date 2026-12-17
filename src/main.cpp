@@ -9,6 +9,7 @@
 #include "screen.h"
 #include "settings.h"
 #include "strava.h"
+#include "webui.h"
 
 static Settings cfg;
 static StravaClient* strava = nullptr;
@@ -27,12 +28,39 @@ static const unsigned long HOUR = 60UL * MINUTE;
 
 static bool connectWiFi(unsigned long timeoutMs = 20000) {
   if (WiFi.status() == WL_CONNECTED) return true;
+  WiFi.setHostname(MDNS_HOSTNAME);  // must come before mode()/begin()
   WiFi.mode(WIFI_STA);
   WiFi.begin(cfg.wifiSsid.c_str(), cfg.wifiPass.c_str());
   unsigned long start = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - start < timeoutMs) delay(250);
   Serial.printf("Wi-Fi: %s\n", WiFi.status() == WL_CONNECTED ? "connected" : "failed");
   return WiFi.status() == WL_CONNECTED;
+}
+
+static void draw(const RunStats& r);
+
+static String statusLines() {
+  String s;
+  if (haveShown) {
+    char buf[64];
+    snprintf(buf, sizeof(buf), "%.1f mi this year, %d runs", shown.ytdMeters / 1609.344,
+             shown.ytdCount);
+    s += buf;
+    s += "<br>Screen last drawn " + String((millis() - lastDrawMs) / MINUTE) + " min ago<br>";
+  } else {
+    s += "Waiting for the first Strava sync<br>";
+  }
+  s += "Firmware " FIRMWARE_VERSION;
+  return s;
+}
+
+static void startWebUiOnce() {
+  static bool started = false;
+  if (started || WiFi.status() != WL_CONNECTED) return;
+  started = true;
+  webui::begin(cfg, statusLines, []() {
+    if (haveShown) draw(shown);  // show the new goal / date right away
+  });
 }
 
 static void showError(const String& title, const String& detail) {
@@ -100,6 +128,7 @@ void setup() {
     struct tm now;
     getLocalTime(&now, 10000);  // wait up to 10 s for the clock to sync
     ota::checkAndUpdate();      // reboots if a newer release was installed
+    startWebUiOnce();
   }
   lastOtaMs = millis();
 }
@@ -111,6 +140,7 @@ void loop() {
     firstPoll = false;
     lastPollMs = nowMs;
     poll();
+    startWebUiOnce();  // in case Wi-Fi only came up now
   }
 
   if (nowMs - lastOtaMs >= OTA_CHECK_INTERVAL_HOURS * HOUR) {
@@ -118,5 +148,6 @@ void loop() {
     if (connectWiFi() && ota::checkAndUpdate() && haveShown) draw(shown);
   }
 
-  delay(1000);
+  webui::handle();
+  delay(5);
 }
