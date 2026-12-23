@@ -36,7 +36,6 @@
 
 // ---- Defaults (changeable on the setup page) ----
 #define DEFAULT_TZ          "EST5EDT,M3.2.0,M11.1.0"  // POSIX TZ string, US Eastern
-#define DEFAULT_GOAL_MILES  1000
 
 #define NTP_SERVER_1 "pool.ntp.org"
 #define NTP_SERVER_2 "time.nist.gov"

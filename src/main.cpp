@@ -27,6 +27,7 @@ static unsigned long lastPollMs = 0;
 static unsigned long lastOtaMs = 0;
 static bool firstPoll = true;
 static bool showingError = false;
+static bool redrawWanted = false;  // the goal or time zone changed
 
 static const unsigned long MINUTE = 60UL * 1000UL;
 static const unsigned long HOUR = 60UL * MINUTE;
@@ -75,8 +76,9 @@ static void startWebUiOnce() {
   static bool started = false;
   if (started || WiFi.status() != WL_CONNECTED) return;
   started = true;
-  webui::begin(cfg, statusLines, []() {
-    if (haveShown) draw(shown);  // show the new goal / date right away
+  webui::begin(cfg, statusLines, [](bool refetch) {
+    if (refetch) redrawWanted = true;  // loop() asks Strava now: a new goal needs other totals
+    else if (haveShown) draw(shown);
   });
 }
 
@@ -94,7 +96,7 @@ static void showError(const String& title, const String& detail) {
 }
 
 static void draw(const RunStats& r) {
-  screen::showStats(r, cfg.goalMiles);
+  screen::showStats(r, cfg.goal);
   shown = r;
   haveShown = true;
   showingError = false;
@@ -109,7 +111,10 @@ static bool dayChangedSinceDraw() {
 }
 
 static void poll() {
+  const bool force = redrawWanted;
+  redrawWanted = false;
   if (!connectWiFi()) {
+    if (force && haveShown) draw(shown);
     showError("No Wi-Fi", "\"" + cfg.wifiSsid + "\": " + wifiProblem(WiFi.status()));
     return;
   }
@@ -117,13 +122,14 @@ static void poll() {
   RunStats r;
   if (!strava->fetch(r)) {
     Serial.println("Strava: " + strava->lastError());
+    if (force && haveShown) draw(shown);
     showError("Strava problem", strava->lastError().substring(0, 60));
     return;
   }
   ota::markHealthy();  // reached Strava: this firmware works
 
   bool stale = millis() - lastDrawMs >= MAX_HOURS_BETWEEN_REDRAWS * HOUR;
-  if (!haveShown || !r.sameAs(shown) || stale || dayChangedSinceDraw()) {
+  if (force || !haveShown || !r.sameAs(shown) || stale || dayChangedSinceDraw()) {
     Serial.printf("Drawing: %.1f mi, %d runs\n", r.ytdMeters / 1609.344, r.ytdCount);
     draw(r);
   }
@@ -181,7 +187,7 @@ void loop() {
   ota::checkHealthDeadline();
   unsigned long nowMs = millis();
 
-  if (firstPoll || nowMs - lastPollMs >= POLL_INTERVAL_MIN * MINUTE) {
+  if (firstPoll || redrawWanted || nowMs - lastPollMs >= POLL_INTERVAL_MIN * MINUTE) {
     firstPoll = false;
     lastPollMs = nowMs;
     poll();

@@ -2,7 +2,7 @@
 
 Software for an ESP32 based E-Ink display showing yearly running stats based on Strava.
 
-A desk "runner's clock": a 7.5" e-paper screen in a picture frame that shows the year's running miles, a progress bar toward a yearly goal, feet climbed, number of runs, the last 4 weeks' miles, and the most recent run. It checks Strava every 15 minutes and only redraws when something changes (plus once a day so the date stays right).
+A desk "runner's clock": a 7.5" e-paper screen in a picture frame that shows the year's running miles, a progress bar toward an optional goal, feet climbed, number of runs, the last 4 weeks' miles, and the most recent run. It checks Strava every 15 minutes and only redraws when something changes (plus once a day so the date stays right).
 
 ![The 800×480 e-paper screen showing 1,284.6 miles this year, a progress bar toward a 1,500 mile goal, 42,310 ft climbed, 212 runs, 96 miles in the last 4 weeks, and the latest run](docs/preview.png)
 
@@ -57,17 +57,17 @@ pio run -t upload && pio device monitor
    ```
 
    It prints a **refresh token**. Leave both permission boxes ticked.
-3. Power on the clock. With no settings saved it shows a setup screen. On a phone, join the Wi-Fi network `RunnerClock-Setup` using the **password shown on the screen** (a new random one each time); the setup page opens (or browse to `http://192.168.4.1`). Setup closes after 10 minutes if nothing is saved. Enter the home Wi-Fi, the client ID, client secret, refresh token, yearly goal, and time zone, then save.
+3. Power on the clock. With no settings saved it shows a setup screen. On a phone, join the Wi-Fi network `RunnerClock-Setup` using the **password shown on the screen** (a new random one each time); the setup page opens (or browse to `http://192.168.4.1`). Setup closes after 10 minutes if nothing is saved. Enter the home Wi-Fi, the client ID, client secret, refresh token, and time zone, then save.
 
 ### Adding a picture
 
 Open **http://runner-clock.local** on the home Wi-Fi, choose a picture, drag and zoom to frame it, and tap **Put it on the clock**. It appears in black and white to the right of the miles, and stays through restarts and updates until you replace or remove it. The browser does the converting, and the original photo never leaves your phone or computer. Close-ups of one face or object look best at this size (200×140 pixels).
 
-### Changing the goal
+### Setting a goal
 
-Strava's API doesn't expose the goals set in the Strava app, so the clock keeps its own yearly goal.
+The goal is optional. It can be miles or feet climbed, per week (Monday to Sunday), month or year, and starts again when the next one begins. With no goal, the bar is left out and the miles get the space. Strava's API doesn't expose the goals set in the Strava app, so the clock keeps its own.
 
-Once the clock is on the home Wi-Fi, open **http://runner-clock.local** on any phone or computer on that network. The page shows the current miles and lets you change the **yearly goal** and **time zone**; the screen redraws as soon as you save. If `.local` names don't work on a device (some older Android phones), use the clock's IP address from your router's device list instead.
+Once the clock is on the home Wi-Fi, open **http://runner-clock.local** on any phone or computer on that network. The page shows the current miles and lets you change the **goal** and **time zone**; the screen redraws as soon as you save. If `.local` names don't work on a device (some older Android phones), use the clock's IP address from your router's device list instead.
 
 The page never shows or changes the Wi-Fi or Strava details. Anyone on the home network can change the goal and picture, which is fine for a desk clock.
 
@@ -77,9 +77,9 @@ Settings live in the ESP32's flash, not in the firmware, so the published firmwa
 
 ### Notes on the numbers
 
-- Year-to-date totals come from Strava's athlete stats, which **only count activities with "Everyone" visibility**. Runs set to Followers or Only You are left out of the totals (the last-run line still shows them).
+- Year-to-date totals come from Strava's athlete stats, which **only count activities with "Everyone" visibility**. Runs set to Followers or Only You are left out of the totals (the last-run line and weekly or monthly goals still count the ones the clock is allowed to see).
 - Totals count Run, Trail Run, and Virtual Run activities. Strava resets them on Jan 1.
-- Strava allows 100 read requests per 15 minutes and 1,000 a day. The clock uses about 2 per poll (≈200 a day).
+- Strava allows 100 read requests per 15 minutes and 1,000 a day. The clock uses about 2 per poll (≈200 a day), or 3 with a weekly or monthly goal.
 
 ## Over-the-air updates
 
@@ -127,6 +127,7 @@ One-time repo setting: **Settings → Actions → General → Workflow permissio
 ```
 src/main.cpp       polling loop, Wi-Fi, redraw rules
 src/strava.cpp     token refresh, stats + latest run
+src/goal.cpp       goal checks and when the week, month or year starts
 src/screen.cpp     e-paper layout (800×480)
 src/settings.cpp   flash storage and the setup Wi-Fi page
 src/picture.cpp    stores the picture shown beside the miles

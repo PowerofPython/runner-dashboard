@@ -10,7 +10,7 @@
 static WebServer server(80);
 static Settings* cfg = nullptr;
 static std::function<String()> statusLines;
-static std::function<void()> onSaved;
+static std::function<void(bool)> onSaved;
 static bool started = false;
 static String formToken;            // random per boot; must come back with every save
 static unsigned long lastSaveMs = 0;
@@ -111,6 +111,10 @@ static String pictureSection() {
   return h;
 }
 
+static String option(int value, const char* label, bool selected) {
+  return "<option value='" + String(value) + (selected ? "' selected>" : "'>") + label + "</option>";
+}
+
 static String page(const String& notice, bool isError) {
   String h =
       "<!doctype html><html><head><meta charset='utf-8'>"
@@ -118,7 +122,8 @@ static String page(const String& notice, bool isError) {
       "<title>Runner's clock</title><style>"
       "body{font-family:sans-serif;max-width:420px;margin:24px auto;padding:0 16px;color:#222}"
       "label{display:block;margin:14px 0;font-size:14px}"
-      "input{display:block;width:100%;box-sizing:border-box;padding:8px;margin-top:4px;font-size:18px}"
+      "fieldset{border:0;padding:0;margin:0}"
+      "input,select{display:block;width:100%;box-sizing:border-box;padding:8px;margin-top:4px;font-size:18px}"
       "button{padding:10px 18px;font-size:16px;margin-top:6px}"
       ".note{padding:8px 12px;border-radius:6px;background:#e7f4e4}.err{background:#fbe9e7}"
       "canvas{width:100%;image-rendering:pixelated;touch-action:none;cursor:grab}"
@@ -136,9 +141,19 @@ static String page(const String& notice, bool isError) {
   h += "</p><form method='post' action='/save'><input type='hidden' name='t' value='";
   h += formToken;
   h += "'>"
-       "<label>Yearly goal (miles)<input type='number' name='goal' min='1' max='20000' required value='";
-  h += String(cfg->goalMiles);
-  h += "'></label><label>Time zone (POSIX TZ)<input type='text' name='tz' maxlength='64' value='";
+       "<label>Goal<select name='period' id='gp'>";
+  static const char* periods[] = {"No goal", "Every week", "Every month", "Every year"};
+  static const char* units[] = {"Miles", "Feet climbed"};
+  for (int i = 0; i < 4; i++) h += option(i, periods[i], i == (int)cfg->goal.period);
+  h += "</select></label><fieldset id='gf'><label>Amount<input type='number' name='goal' min='1' "
+       "max='" + String(goal::MAX_FEET) + "' required value='";
+  if (cfg->goal.amount > 0) h += String(cfg->goal.amount);
+  h += "'></label><label>Counting<select name='unit'>";
+  for (int i = 0; i < 2; i++) h += option(i, units[i], i == (int)cfg->goal.unit);
+  h += "</select></label><small>Weeks start on Monday.</small></fieldset>"
+       "<script>{const p=document.getElementById('gp'),f=document.getElementById('gf');"
+       "(p.onchange=()=>{f.hidden=f.disabled=p.value=='0'})()}</script>"
+       "<label>Time zone (POSIX TZ)<input type='text' name='tz' maxlength='64' value='";
   h += escape(cfg->tz);
   h += "'><small>US Eastern is EST5EDT,M3.2.0,M11.1.0 &middot; Central CST6CDT,M3.2.0,M11.1.0 "
        "&middot; Mountain MST7MDT,M3.2.0,M11.1.0 &middot; Pacific PST8PDT,M3.2.0,M11.1.0</small>"
@@ -187,11 +202,14 @@ static void handleSave() {
     server.send(403, "text/html", page("That save didn't come from this page. Reload and try again.", true));
     return;
   }
-  long goal = server.arg("goal").toInt();
+  Goal goal;
   String tz = server.arg("tz");
   tz.trim();
-  if (goal < 1 || goal > 20000) {
-    server.send(400, "text/html", page("Enter a goal between 1 and 20,000 miles.", true));
+  if (!server.hasArg("period") ||
+      !goal::make(server.arg("period").toInt(), server.arg("unit").toInt(),
+                  server.arg("goal").toInt(), goal)) {
+    server.send(400, "text/html",
+                page("Enter a goal of up to 20,000 miles or 3,000,000 feet, or choose No goal.", true));
     return;
   }
   if (!validTz(tz)) {
@@ -200,7 +218,7 @@ static void handleSave() {
   }
 
   bool tzChanged = tz != cfg->tz;
-  if (!tzChanged && goal == cfg->goalMiles) {
+  if (!tzChanged && goal == cfg->goal) {
     server.sendHeader("Location", "/?saved=1");  // nothing to do: no flash write, no redraw
     server.send(303);
     return;
@@ -210,19 +228,20 @@ static void handleSave() {
     return;
   }
   lastSaveMs = millis();
-  cfg->goalMiles = (int)goal;
+  cfg->goal = goal;
   cfg->tz = tz;
-  settings::saveGoalAndTz(cfg->goalMiles, cfg->tz);
+  settings::saveGoalAndTz(cfg->goal, cfg->tz);
   if (tzChanged) {
     setenv("TZ", cfg->tz.c_str(), 1);
     tzset();
   }
-  Serial.printf("Settings page: goal %d mi, tz %s\n", cfg->goalMiles, cfg->tz.c_str());
+  Serial.printf("Settings page: goal %d %s, period %d, tz %s\n", goal.amount,
+                goal.unit == GoalUnit::Feet ? "ft" : "mi", (int)goal.period, cfg->tz.c_str());
 
   // Redirect first so a refresh doesn't resubmit, then redraw (takes a few seconds).
   server.sendHeader("Location", "/?saved=1");
   server.send(303);
-  if (onSaved) onSaved();
+  if (onSaved) onSaved(true);
 }
 
 static void handlePicture() {
@@ -243,10 +262,10 @@ static void handlePicture() {
   Serial.println(picture::bitmap() ? "Settings page: new picture" : "Settings page: picture removed");
   server.sendHeader("Location", "/?saved=1");
   server.send(303);
-  if (onSaved) onSaved();
+  if (onSaved) onSaved(false);
 }
 
-void webui::begin(Settings& c, std::function<String()> status, std::function<void()> saved) {
+void webui::begin(Settings& c, std::function<String()> status, std::function<void(bool)> saved) {
   cfg = &c;
   statusLines = std::move(status);
   onSaved = std::move(saved);
