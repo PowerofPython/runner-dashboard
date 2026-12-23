@@ -59,13 +59,17 @@ pio run -t upload && pio device monitor
    It prints a **refresh token**. Leave both permission boxes ticked.
 3. Power on the clock. With no settings saved it shows a setup screen. On a phone, join the Wi-Fi network `RunnerClock-Setup` using the **password shown on the screen** (a new random one each time); the setup page opens (or browse to `http://192.168.4.1`). Setup closes after 10 minutes if nothing is saved. Enter the home Wi-Fi, the client ID, client secret, refresh token, yearly goal, and time zone, then save.
 
+### Adding a picture
+
+Open **http://runner-clock.local** on the home Wi-Fi, choose a picture, drag and zoom to frame it, and tap **Put it on the clock**. It appears in black and white to the right of the miles, and stays through restarts and updates until you replace or remove it. The browser does the converting, and the original photo never leaves your phone or computer. Close-ups of one face or object look best at this size (200×140 pixels).
+
 ### Changing the goal
 
 Strava's API doesn't expose the goals set in the Strava app, so the clock keeps its own yearly goal.
 
 Once the clock is on the home Wi-Fi, open **http://runner-clock.local** on any phone or computer on that network. The page shows the current miles and lets you change the **yearly goal** and **time zone**; the screen redraws as soon as you save. If `.local` names don't work on a device (some older Android phones), use the clock's IP address from your router's device list instead.
 
-The page never shows or changes the Wi-Fi or Strava details. Anyone on the home network can change the goal, which is fine for a desk clock.
+The page never shows or changes the Wi-Fi or Strava details. Anyone on the home network can change the goal and picture, which is fine for a desk clock.
 
 To change the Wi-Fi or Strava details, **hold the BOOT button for about 3 seconds** while the clock is running, until the screen shows **Setup**. (Don't hold BOOT while plugging in or pressing EN: that starts the ESP32's flashing mode instead; tap EN to get out of it.)
 
@@ -93,7 +97,7 @@ HTTPS connections are checked against the root certificates in [`include/certs.h
 
 - **Secrets live only on the clock**, unencrypted in its flash. Anyone with the clock and a USB cable could read them. If a clock is lost or given away, revoke its access at <https://www.strava.com/settings/apps> and change the Wi-Fi password if needed.
 - **The setup network** is WPA2 with a random password shown on the screen, and closes after 10 minutes.
-- **The settings page** (`runner-clock.local`) only changes the goal and time zone, and only accepts saves from its own page (a per-boot form token plus Origin and Host checks), so other web pages on the network can't change it.
+- **The settings page** (`runner-clock.local`) only changes the goal, time zone and picture, and only accepts saves from its own page (a per-boot form token plus Origin and Host checks), so other web pages on the network can't change it.
 - **Release builds** run with a read-only token and no cache; only a separate upload step can write to releases. Actions are pinned to commit SHAs and libraries to exact versions.
 
 ## Releases and commit messages
@@ -125,7 +129,8 @@ src/main.cpp       polling loop, Wi-Fi, redraw rules
 src/strava.cpp     token refresh, stats + latest run
 src/screen.cpp     e-paper layout (800×480)
 src/settings.cpp   flash storage and the setup Wi-Fi page
-src/webui.cpp      goal and time zone page at runner-clock.local
+src/picture.cpp    stores the picture shown beside the miles
+src/webui.cpp      goal, time zone and picture page at runner-clock.local
 src/ota.cpp        GitHub-release updates
 scripts/build_info.py  stamps version and update repo at build time
 tools/strava_auth.py  one-time Strava sign-in

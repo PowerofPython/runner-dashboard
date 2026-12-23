@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "ota.h"
+#include "picture.h"
 #include "screen.h"
 #include "settings.h"
 #include "strava.h"
@@ -136,6 +137,7 @@ void setup() {
   screen::begin();
   ota::beginHealthCheck();
   settings::load(cfg);
+  picture::load();
 
   bool wantSetup = setupRequested == SETUP_MAGIC;
   setupRequested = 0;

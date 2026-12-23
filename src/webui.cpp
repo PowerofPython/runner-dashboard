@@ -5,6 +5,7 @@
 #include <WiFi.h>
 
 #include "config.h"
+#include "picture.h"
 
 static WebServer server(80);
 static Settings* cfg = nullptr;
@@ -30,6 +31,86 @@ static String escape(const String& in) {
   return out;
 }
 
+// Picture editor. The browser does the work: crop, shrink, stretch the contrast and dither
+// to black dots (Floyd-Steinberg), so the clock only receives the finished bitmap.
+// W and H are defined just before this script.
+static const char PICTURE_JS[] = R"JS(
+const $=i=>document.getElementById(i),pc=$('pc'),g=pc.getContext('2d');
+let src=null,cx=.5,cy=.5,bits=null;
+$('pf').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image();
+  im.onload=()=>{
+    const k=Math.min(1,1200/Math.max(im.width,im.height));
+    src=document.createElement('canvas');
+    src.width=Math.max(1,Math.round(im.width*k));src.height=Math.max(1,Math.round(im.height*k));
+    const s=src.getContext('2d');
+    s.fillStyle='#fff';s.fillRect(0,0,src.width,src.height);
+    s.imageSmoothingQuality='high';s.drawImage(im,0,0,src.width,src.height);
+    URL.revokeObjectURL(im.src);
+    cx=cy=.5;$('pz').value=1;$('pb').value=0;$('pm').textContent='';$('pe').hidden=false;render();
+  };
+  im.onerror=()=>{$('pe').hidden=true;$('pm').textContent="Couldn't open that picture. Try a JPEG or PNG."};
+  im.src=URL.createObjectURL(f);
+};
+const scale=()=>Math.max(W/src.width,H/src.height)*$('pz').value;
+function render(){
+  const k=scale(),w=W/k,h=H/k,mx=w/src.width/2,my=h/src.height/2;
+  cx=Math.min(1-mx,Math.max(mx,cx));cy=Math.min(1-my,Math.max(my,cy));
+  g.imageSmoothingQuality='high';
+  g.drawImage(src,cx*src.width-w/2,cy*src.height-h/2,w,h,0,0,W,H);
+  const d=g.getImageData(0,0,W,H),n=W*H,v=new Float32Array(n);
+  for(let i=0;i<n;i++)v[i]=.299*d.data[4*i]+.587*d.data[4*i+1]+.114*d.data[4*i+2];
+  const o=Float32Array.from(v).sort(),lo=o[n*.01|0],hi=o[n*.99|0],r=hi-lo>8?255/(hi-lo):1,b=+$('pb').value;
+  for(let i=0;i<n;i++)v[i]=((r>1?(v[i]-lo)*r:v[i])-128)*1.15+128+b;
+  bits=new Uint8Array((W+7>>3)*H);
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=y*W+x,q=v[i]<128?0:255,e=(Math.min(255,Math.max(0,v[i]))-q)/16;
+    if(x+1<W)v[i+1]+=e*7;
+    if(y+1<H){if(x)v[i+W-1]+=e*3;v[i+W]+=e*5;if(x+1<W)v[i+W+1]+=e}
+    if(!q)bits[y*(W+7>>3)+(x>>3)]|=128>>(x&7);
+    d.data[4*i]=d.data[4*i+1]=d.data[4*i+2]=q;d.data[4*i+3]=255;
+  }
+  g.putImageData(d,0,0);
+}
+$('pz').oninput=$('pb').oninput=render;
+let at=null;
+pc.onpointerdown=e=>{at=[e.clientX,e.clientY];pc.setPointerCapture(e.pointerId)};
+pc.onpointermove=e=>{
+  if(!at)return;
+  const k=scale()*pc.clientWidth/W;
+  cx-=(e.clientX-at[0])/k/src.width;cy-=(e.clientY-at[1])/k/src.height;
+  at=[e.clientX,e.clientY];render();
+};
+pc.onpointerup=pc.onpointercancel=()=>at=null;
+$('ps').onsubmit=()=>{$('ph').value=Array.from(bits,b=>b.toString(16).padStart(2,'0')).join('')};
+)JS";
+
+static String pictureSection() {
+  String token = "<input type='hidden' name='t' value='" + formToken + "'>";
+  String h =
+      "<h3>Picture</h3><p class='status'>Shown in black and white beside the miles. "
+      "Close-ups of one face or object look best.</p>"
+      "<input type='file' id='pf' accept='image/*' aria-label='Choose a picture'>"
+      "<p id='pm' class='status'></p><div id='pe' hidden>"
+      "<canvas id='pc' width='" + String(PICTURE_W) + "' height='" + String(PICTURE_H) + "'></canvas>"
+      "<small>Drag the picture to move it.</small>"
+      "<label>Zoom<input type='range' id='pz' min='1' max='5' step='0.02' value='1'></label>"
+      "<label>Brightness<input type='range' id='pb' min='-90' max='90' value='0'></label>"
+      "<form id='ps' method='post' action='/picture'>" + token +
+      "<input type='hidden' name='p' id='ph'><button type='submit'>Put it on the clock</button>"
+      "</form></div>";
+  if (picture::bitmap()) {
+    h += "<form method='post' action='/picture'>" + token +
+         "<input type='hidden' name='remove' value='1'>"
+         "<button type='submit'>Remove the current picture</button></form>";
+  }
+  h += "<script>const W=" + String(PICTURE_W) + ",H=" + String(PICTURE_H) + ";";
+  h += PICTURE_JS;
+  h += "</script>";
+  return h;
+}
+
 static String page(const String& notice, bool isError) {
   String h =
       "<!doctype html><html><head><meta charset='utf-8'>"
@@ -40,6 +121,7 @@ static String page(const String& notice, bool isError) {
       "input{display:block;width:100%;box-sizing:border-box;padding:8px;margin-top:4px;font-size:18px}"
       "button{padding:10px 18px;font-size:16px;margin-top:6px}"
       ".note{padding:8px 12px;border-radius:6px;background:#e7f4e4}.err{background:#fbe9e7}"
+      "canvas{width:100%;image-rendering:pixelated;touch-action:none;cursor:grab}"
       ".status{color:#555;font-size:14px;line-height:1.6}small{color:#666}"
       "</style></head><body><h2>Runner's clock</h2>";
   if (notice.length()) {
@@ -60,7 +142,9 @@ static String page(const String& notice, bool isError) {
   h += escape(cfg->tz);
   h += "'><small>US Eastern is EST5EDT,M3.2.0,M11.1.0 &middot; Central CST6CDT,M3.2.0,M11.1.0 "
        "&middot; Mountain MST7MDT,M3.2.0,M11.1.0 &middot; Pacific PST8PDT,M3.2.0,M11.1.0</small>"
-       "</label><button type='submit'>Save</button></form></body></html>";
+       "</label><button type='submit'>Save</button></form>";
+  h += pictureSection();
+  h += "</body></html>";
   return h;
 }
 
@@ -141,6 +225,27 @@ static void handleSave() {
   if (onSaved) onSaved();
 }
 
+static void handlePicture() {
+  if (!fromOwnPage()) {
+    server.send(403, "text/html", page("That picture didn't come from this page. Reload and try again.", true));
+    return;
+  }
+  if (lastSaveMs && millis() - lastSaveMs < MIN_SAVE_GAP_MS) {
+    server.send(429, "text/html", page("The screen is still updating. Try again in a few seconds.", true));
+    return;
+  }
+  lastSaveMs = millis();
+  bool ok = server.hasArg("remove") ? picture::remove() : picture::saveHex(server.arg("p"));
+  if (!ok) {
+    server.send(400, "text/html", page("The clock couldn't save that picture. Choose it again and retry.", true));
+    return;
+  }
+  Serial.println(picture::bitmap() ? "Settings page: new picture" : "Settings page: picture removed");
+  server.sendHeader("Location", "/?saved=1");
+  server.send(303);
+  if (onSaved) onSaved();
+}
+
 void webui::begin(Settings& c, std::function<String()> status, std::function<void()> saved) {
   cfg = &c;
   statusLines = std::move(status);
@@ -163,6 +268,7 @@ void webui::begin(Settings& c, std::function<String()> status, std::function<voi
     server.send(200, "text/html", page(saved ? "Saved. The screen is updating." : "", false));
   });
   server.on("/save", HTTP_POST, handleSave);
+  server.on("/picture", HTTP_POST, handlePicture);
   server.onNotFound([]() { server.send(404, "text/plain", "Not found"); });
   server.begin();
   started = true;
