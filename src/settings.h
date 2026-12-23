@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "config.h"
+#include "goal.h"
 
 // Per-clock settings, kept in flash (NVS) so the published firmware holds no secrets.
 struct Settings {
@@ -10,7 +11,7 @@ struct Settings {
   String clientSecret;
   String refreshToken;
   String tz = DEFAULT_TZ;
-  int goalMiles = DEFAULT_GOAL_MILES;
+  Goal goal;  // none unless set on the settings page
 
   bool complete() const {
     return wifiSsid.length() && clientId.length() && clientSecret.length() &&
@@ -24,7 +25,7 @@ void save(const Settings& s);
 // Strava may hand back a new refresh token; keep the latest one.
 void saveRefreshToken(const String& token);
 // From the home-network settings page.
-void saveGoalAndTz(int goalMiles, const String& tz);
+void saveGoalAndTz(const Goal& goal, const String& tz);
 // Starts the setup Wi-Fi access point with a new random WPA2 password and returns it
 // (to show on the screen). Then call runSetupPortal().
 String startSetupAp();

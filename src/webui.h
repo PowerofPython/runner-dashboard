@@ -9,7 +9,8 @@
 // details stay on the setup page, so nothing secret is ever served here.
 namespace webui {
 // statusLines: one short line per call (sync time, miles, version) for the page.
-// onSaved: called after the goal, time zone or picture changed, so the screen can redraw.
-void begin(Settings& cfg, std::function<String()> statusLines, std::function<void()> onSaved);
+// onSaved: called after a change, so the screen can redraw. Its argument is true when the
+// goal or time zone changed, which needs fresh numbers from Strava.
+void begin(Settings& cfg, std::function<String()> statusLines, std::function<void(bool)> onSaved);
 void handle();  // call often from loop()
 }  // namespace webui

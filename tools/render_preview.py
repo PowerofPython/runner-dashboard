@@ -25,7 +25,9 @@ FEET_PER_METER = 3.28084
 # Sample data for the picture (not anyone's real stats).
 SAMPLE = dict(
     year=2026, today="Sun Dec 13", updated="Updated 7:42 AM", version="v1.3.0",
-    goal_miles=1500,
+    # (amount, "mi" or "ft", "this week" / "this month" / "this year", done so far in
+    # metres; None = the year's total), or None for no goal
+    goal=(1500, "mi", "this year", None),
     ytd_meters=1284.6 * METERS_PER_MILE, ytd_elev_m=12896, ytd_count=212,
     recent_meters=96.2 * METERS_PER_MILE,
     last_meters=6.2 * METERS_PER_MILE, last_elev_m=125.6, last_moving_sec=3646,
@@ -136,9 +138,34 @@ def commas(v, decimals):
     return f"{v:,.{decimals}f}"
 
 
+def draw_goal(d, f, data):
+    amount, unit, when, done_m = data["goal"]
+    if done_m is None:
+        done_m = data["ytd_elev_m"] if unit == "ft" else data["ytd_meters"]
+    done = done_m * FEET_PER_METER if unit == "ft" else done_m / METERS_PER_MILE
+
+    bar_y, bar_h, bar_w = 228, 28, W - 2 * M
+    d.draw_rect(M, bar_y, bar_w, bar_h)
+    d.draw_rect(M + 1, bar_y + 1, bar_w - 2, bar_h - 2)
+    frac = done / amount
+    fill_w = int((bar_w - 8) * min(frac, 1.0))
+    if fill_w > 0:
+        d.fill_rect(M + 4, bar_y + 4, fill_w, bar_h - 8)
+
+    d.font = f["Sans12"]
+    d.print_at(M, 288, f"{int(frac * 100)}% of {commas(amount, 0)} {unit} goal {when}")
+    left = amount - done
+    dec = 1 if unit == "mi" and abs(left) < 10 else 0
+    if left > 0:
+        d.print_right(W - M, 288, f"{commas(left, dec)} {unit} to go")
+    else:
+        d.print_right(W - M, 288, f"Goal smashed! +{commas(-left, dec)} {unit}")
+
+
 def draw_stats(d, f, data):
     miles = data["ytd_meters"] / METERS_PER_MILE
-    goal = data["goal_miles"]
+    has_goal = data["goal"] is not None
+    picture = data.get("picture")  # 1-bit 200x140 PIL image, or None
 
     d.font, d.size = f["SansBold12"], 1
     d.print_at(M, 52, f"{data['year']} MILES")
@@ -146,29 +173,29 @@ def draw_stats(d, f, data):
     d.print_right(W - M, 52, data["today"])
     d.fill_rect(M, 66, W - 2 * M, 3)
 
-    d.font, d.size = f["SansBold24"], 3
     big = commas(miles, 1)
-    d.print_at(M - 6, 195, big)
-    big_right = M - 6 + d.text_width(big)
+    size, big_y = 3, 195 if has_goal else 238
+    mi_w = 12 + d.text_width("mi")
+    d.font = f["SansBold24"]
+    if not has_goal and not picture:
+        d.size = 4
+        if M - 8 + d.text_width(big) + mi_w <= W - M:
+            size, big_y = 4, 255
+    d.size = size
+    big_x = M - 2 * size
+    d.print_at(big_x, big_y, big)
+    big_right = big_x + d.text_width(big)
     d.font, d.size = f["Sans12"], 1
-    d.print_at(big_right + 12, 195, "mi")
+    d.print_at(big_right + 12, big_y, "mi")
+    pic_x = W - M - 200
+    if picture and big_right + mi_w + 8 <= pic_x:
+        d.img.paste(picture, (pic_x, 78 if has_goal else 118))
 
-    bar_y, bar_h, bar_w = 228, 28, W - 2 * M
-    d.draw_rect(M, bar_y, bar_w, bar_h)
-    d.draw_rect(M + 1, bar_y + 1, bar_w - 2, bar_h - 2)
-    frac = miles / goal if goal > 0 else 0
-    fill_w = int((bar_w - 8) * min(frac, 1.0))
-    if fill_w > 0:
-        d.fill_rect(M + 4, bar_y + 4, fill_w, bar_h - 8)
-
-    d.print_at(M, 288, f"{int(frac * 100)}% of {commas(goal, 0)} mi goal")
-    left = goal - miles
-    if left > 0:
-        d.print_right(W - M, 288, f"{commas(left, 0)} mi to go")
-    else:
-        d.print_right(W - M, 288, f"Goal smashed! +{commas(-left, 0)} mi")
+    if has_goal:
+        draw_goal(d, f, data)
 
     d.hline(M, 306, W - 2 * M)
+    d.font = f["Sans12"]
     col = (M, 330, 540)
     d.vline(col[1] - 20, 318, 82)
     d.vline(col[2] - 20, 318, 82)

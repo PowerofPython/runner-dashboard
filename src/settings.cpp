@@ -23,7 +23,10 @@ void settings::load(Settings& s) {
   s.clientSecret = p.getString("csecret", "");
   s.refreshToken = p.getString("rtoken", "");
   s.tz = p.getString("tz", DEFAULT_TZ);
-  s.goalMiles = p.getInt("goal", DEFAULT_GOAL_MILES);
+  // Clocks set up before goals had a period only stored "goal": miles per year.
+  int amount = p.getInt("goal", 0);
+  goal::make(p.getUChar("gperiod", amount > 0 ? (int)GoalPeriod::Year : 0),
+             p.getUChar("gunit", 0), amount, s.goal);
   p.end();
 
 #if HAVE_DEV_SECRETS
@@ -35,6 +38,12 @@ void settings::load(Settings& s) {
 #endif
 }
 
+static void putGoal(Preferences& p, const Goal& g) {
+  p.putInt("goal", g.amount);
+  p.putUChar("gperiod", (uint8_t)g.period);
+  p.putUChar("gunit", (uint8_t)g.unit);
+}
+
 void settings::save(const Settings& s) {
   Preferences p;
   p.begin(NS, false);
@@ -44,7 +53,7 @@ void settings::save(const Settings& s) {
   p.putString("csecret", s.clientSecret);
   p.putString("rtoken", s.refreshToken);
   p.putString("tz", s.tz);
-  p.putInt("goal", s.goalMiles);
+  putGoal(p, s.goal);
   p.end();
 }
 
@@ -55,10 +64,10 @@ void settings::saveRefreshToken(const String& token) {
   p.end();
 }
 
-void settings::saveGoalAndTz(int goalMiles, const String& tz) {
+void settings::saveGoalAndTz(const Goal& goal, const String& tz) {
   Preferences p;
   p.begin(NS, false);
-  p.putInt("goal", goalMiles);
+  putGoal(p, goal);
   p.putString("tz", tz);
   p.end();
 }
@@ -113,9 +122,9 @@ static String pageHtml(const Settings& s) {
              s.clientSecret.length() ? "(unchanged)" : "");
   h += field("Strava refresh token", "rtoken", "", "password",
              s.refreshToken.length() ? "(unchanged)" : "");
-  h += field("Yearly goal (miles)", "goal", String(s.goalMiles), "number");
   h += field("Time zone (POSIX TZ)", "tz", s.tz);
-  h += "<small>Leave a password field empty to keep the saved value.</small><br>"
+  h += "<small>Leave a password field empty to keep the saved value. Once the clock is on your "
+       "Wi-Fi, add a goal or a picture at http://" MDNS_HOSTNAME ".local</small><br>"
        "<button type='submit'>Save and restart</button></form></body></html>";
   return h;
 }
@@ -154,8 +163,6 @@ void settings::runSetupPortal(const Settings& current) {
     s.clientSecret = keepIfBlank(server.arg("csecret"), s.clientSecret);
     s.refreshToken = keepIfBlank(server.arg("rtoken"), s.refreshToken);
     s.tz = server.arg("tz").length() ? server.arg("tz") : String(DEFAULT_TZ);
-    int goal = server.arg("goal").toInt();
-    s.goalMiles = goal > 0 ? goal : DEFAULT_GOAL_MILES;
 
     if (!s.complete()) {
       server.send(400, "text/html",

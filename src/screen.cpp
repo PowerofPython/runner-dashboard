@@ -86,7 +86,39 @@ static String formatRunDate(const char* ymd) {
   return dayLabel(&t);
 }
 
-static void drawStats(const RunStats& r, int goalMiles, const struct tm* now) {
+// Goal progress bar and the line under it.
+static void drawGoal(const RunStats& r, const Goal& goal) {
+  const bool feet = goal.unit == GoalUnit::Feet;
+  const bool year = goal.period == GoalPeriod::Year;
+  const char* unit = feet ? " ft" : " mi";
+  const char* when = year ? "this year" : goal.period == GoalPeriod::Month ? "this month" : "this week";
+
+  const int barY = 228, barH = 28, barW = W - 2 * M;
+  display.drawRect(M, barY, barW, barH, GxEPD_BLACK);
+  display.drawRect(M + 1, barY + 1, barW - 2, barH - 2, GxEPD_BLACK);
+  display.setFont(&FreeSans12pt7b);
+
+  String target = withCommas(goal.amount, 0) + unit + " goal " + when;
+  if (!year && r.goalPeriod != goal.period) {  // those runs couldn't be read
+    printAt(M, 288, target);
+    printRight(W - M, 288, "Waiting for Strava");
+    return;
+  }
+
+  double done = feet ? (year ? r.ytdElevMeters : r.goalElevMeters) * FEET_PER_METER
+                     : (year ? r.ytdMeters : r.goalMeters) / METERS_PER_MILE;
+  double frac = done / goal.amount;
+  int fillW = (int)((barW - 8) * min(frac, 1.0));
+  if (fillW > 0) display.fillRect(M + 4, barY + 4, fillW, barH - 8, GxEPD_BLACK);
+  printAt(M, 288, String((int)(frac * 100)) + "% of " + target);
+
+  double left = goal.amount - done;
+  int decimals = !feet && fabs(left) < 10 ? 1 : 0;  // "0.4 mi to go", not "0 mi to go"
+  if (left > 0) printRight(W - M, 288, withCommas(left, decimals) + unit + " to go");
+  else printRight(W - M, 288, "Goal smashed! +" + withCommas(-left, decimals) + unit);
+}
+
+static void drawStats(const RunStats& r, const Goal& goal, const struct tm* now) {
   const double miles = r.ytdMeters / METERS_PER_MILE;
   char buf[48];
 
@@ -102,37 +134,36 @@ static void drawStats(const RunStats& r, int goalMiles, const struct tm* now) {
   }
   display.fillRect(M, 66, W - 2 * M, 3, GxEPD_BLACK);
 
-  // Big number (Adafruit fonts scale by whole pixels, so this is chunky on purpose)
+  // Big number (Adafruit fonts scale by whole pixels, so this is chunky on purpose).
+  // Without a goal it is centred in the space the bar leaves, and larger if it fits.
+  const bool hasGoal = goal.active();
+  const int picX = W - M - PICTURE_W, picY = hasGoal ? 78 : 118;
+  const String big = withCommas(miles, 1);
+  int bigSize = 3, bigY = hasGoal ? 195 : 238;  // baseline
+  display.setFont(&FreeSans12pt7b);
+  const int miW = 12 + textWidth("mi");
   display.setFont(&FreeSansBold24pt7b);
-  display.setTextSize(3);
-  String big = withCommas(miles, 1);
-  printAt(M - 6, 195, big);  // comma descends 27 px; keeps it clear of the bar
-  int bigRight = M - 6 + textWidth(big);
+  if (!hasGoal && !picture::bitmap()) {
+    display.setTextSize(4);
+    if (M - 8 + textWidth(big) + miW <= W - M) {
+      bigSize = 4;
+      bigY = 255;
+    }
+  }
+  display.setTextSize(bigSize);
+  const int bigX = M - 2 * bigSize;
+  printAt(bigX, bigY, big);
+  int bigRight = bigX + textWidth(big);
   display.setTextSize(1);
   display.setFont(&FreeSans12pt7b);
-  printAt(bigRight + 12, 195, "mi");
+  printAt(bigRight + 12, bigY, "mi");
 
   // Uploaded picture, right of the miles. Skipped if the number ever needs the room (10,000+).
-  const int picX = W - M - PICTURE_W, picY = 78;
-  if (picture::bitmap() && bigRight + 12 + textWidth("mi") + 8 <= picX) {
+  if (picture::bitmap() && bigRight + miW + 8 <= picX) {
     display.drawBitmap(picX, picY, picture::bitmap(), PICTURE_W, PICTURE_H, GxEPD_BLACK);
   }
 
-  // Goal progress bar
-  const int barY = 228, barH = 28, barW = W - 2 * M;
-  display.drawRect(M, barY, barW, barH, GxEPD_BLACK);
-  display.drawRect(M + 1, barY + 1, barW - 2, barH - 2, GxEPD_BLACK);
-  double frac = goalMiles > 0 ? miles / goalMiles : 0;
-  int fillW = (int)((barW - 8) * min(frac, 1.0));
-  if (fillW > 0) display.fillRect(M + 4, barY + 4, fillW, barH - 8, GxEPD_BLACK);
-
-  display.setFont(&FreeSans12pt7b);
-  snprintf(buf, sizeof(buf), "%d%% of %s mi goal", (int)(frac * 100),
-           withCommas(goalMiles, 0).c_str());
-  printAt(M, 288, buf);
-  double left = goalMiles - miles;
-  if (left > 0) printRight(W - M, 288, withCommas(left, 0) + " mi to go");
-  else printRight(W - M, 288, "Goal smashed! +" + withCommas(-left, 0) + " mi");
+  if (hasGoal) drawGoal(r, goal);
 
   // Three stat columns
   display.drawFastHLine(M, 306, W - 2 * M, GxEPD_BLACK);
@@ -176,14 +207,14 @@ static void drawStats(const RunStats& r, int goalMiles, const struct tm* now) {
   printAt(M, 460, "v" FIRMWARE_VERSION);
 }
 
-void screen::showStats(const RunStats& r, int goalMiles) {
+void screen::showStats(const RunStats& r, const Goal& goal) {
   struct tm now;
   bool haveTime = getLocalTime(&now, 0);
   display.setFullWindow();
   display.firstPage();
   do {
     display.fillScreen(GxEPD_WHITE);
-    drawStats(r, goalMiles, haveTime ? &now : nullptr);
+    drawStats(r, goal, haveTime ? &now : nullptr);
   } while (display.nextPage());
   display.hibernate();  // panel holds the image with no power
 }
