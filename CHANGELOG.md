@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.2.1...v1.3.0) (2026-12-23)
+
+
+### Features
+
+* **display:** show an uploaded picture beside the miles ([9c3bfb7](https://github.com/PowerofPython/runner-dashboard/commit/9c3bfb7f27ebd0931e72e5c61451d45000ce83cc))
+* **display:** show the firmware version on the screen ([a0957aa](https://github.com/PowerofPython/runner-dashboard/commit/a0957aa15ab66e60d6f4f5e4e7c7065cd9b8f788))
+
 ## [1.2.1](https://github.com/PowerofPython/runner-dashboard/compare/v1.2.0...v1.2.1) (2026-12-17)
 
 
