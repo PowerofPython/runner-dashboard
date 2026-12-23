@@ -24,7 +24,7 @@ FEET_PER_METER = 3.28084
 
 # Sample data for the picture (not anyone's real stats).
 SAMPLE = dict(
-    year=2026, today="Sun Dec 13", updated="Updated 7:42 AM",
+    year=2026, today="Sun Dec 13", updated="Updated 7:42 AM", version="v1.3.0",
     goal_miles=1500,
     ytd_meters=1284.6 * METERS_PER_MILE, ytd_elev_m=12896, ytd_count=212,
     recent_meters=96.2 * METERS_PER_MILE,
@@ -49,6 +49,15 @@ class GFXFont:
                        re.findall(r"\{\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+),\s*(-?\d+)\s*\}",
                                   glyphs)]
         self.first = int(re.search(r"Glyphs,\s*(0x[0-9A-Fa-f]+)", src).group(1), 16)
+
+
+def classic_font():
+    """Adafruit GFX's built-in 5x7 font (glcdfont.c): 5 column bytes per character."""
+    hits = glob.glob(str(ROOT / ".pio/libdeps/*/Adafruit GFX Library*/glcdfont.c"))
+    if not hits:
+        raise SystemExit("glcdfont.c not found: run `pio pkg install` first")
+    src = re.search(r"font\[\][^{]*\{(.*?)\};", Path(hits[0]).read_text(), re.S).group(1)
+    return [int(v, 16) for v in re.findall(r"0x[0-9A-Fa-f]+", src)]
 
 
 class Canvas:
@@ -108,6 +117,16 @@ class Canvas:
                     bits = (bits << 1) & 0xFF
                     bit += 1
             x += xa * s_
+
+    def print_classic(self, x, y, s, font):
+        """Built-in font: (x, y) is the top-left corner, 6 px per character."""
+        for ch in s:
+            for xx in range(5):
+                bits = font[ord(ch) * 5 + xx]
+                for yy in range(8):
+                    if bits >> yy & 1:
+                        self.pixel(x + xx, y + yy)
+            x += 6
 
     def print_right(self, x_right, y, s):
         self.print_at(x_right - self.text_width(s), y, s)
@@ -170,10 +189,12 @@ def draw_stats(d, f, data):
                        f"{pace // 60}:{pace % 60:02d}/mi, {data['last_day']}")
     d.font = f["Sans9"]
     d.print_right(W - M, 466, data["updated"])
+    d.print_classic(M, 460, data["version"], f["Classic"])
 
 
 def main():
     fonts = {
+        "Classic": classic_font(),
         "Sans9": GFXFont("FreeSans9pt7b"),
         "Sans12": GFXFont("FreeSans12pt7b"),
         "SansBold12": GFXFont("FreeSansBold12pt7b"),
