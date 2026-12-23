@@ -8,6 +8,7 @@
 #include <time.h>
 
 #include "config.h"
+#include "picture.h"
 
 // Waveshare 7.5" V2 (800x480). Full-height buffer (48 KB) fits easily in ESP32 RAM.
 static GxEPD2_BW<GxEPD2_750_T7, GxEPD2_750_T7::HEIGHT> display(
@@ -110,6 +111,12 @@ static void drawStats(const RunStats& r, int goalMiles, const struct tm* now) {
   display.setTextSize(1);
   display.setFont(&FreeSans12pt7b);
   printAt(bigRight + 12, 195, "mi");
+
+  // Uploaded picture, right of the miles. Skipped if the number ever needs the room (10,000+).
+  const int picX = W - M - PICTURE_W, picY = 78;
+  if (picture::bitmap() && bigRight + 12 + textWidth("mi") + 8 <= picX) {
+    display.drawBitmap(picX, picY, picture::bitmap(), PICTURE_W, PICTURE_H, GxEPD_BLACK);
+  }
 
   // Goal progress bar
   const int barY = 228, barH = 28, barW = W - 2 * M;

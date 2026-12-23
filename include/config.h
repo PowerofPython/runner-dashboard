@@ -23,6 +23,11 @@
 // ---- Settings page on the home Wi-Fi: http://runner-clock.local ----
 #define MDNS_HOSTNAME    "runner-clock"
 
+// ---- Picture beside the miles (uploaded on the settings page) ----
+// Fills the gap between "1,234.5 mi" and the right margin.
+#define PICTURE_W 200
+#define PICTURE_H 140
+
 // ---- Timing ----
 #define POLL_INTERVAL_MIN          15  // how often to ask Strava for new data
 #define MAX_HOURS_BETWEEN_REDRAWS  6   // redraw at least this often, even with no new runs
