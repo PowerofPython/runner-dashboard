@@ -162,6 +162,11 @@ static void drawStats(const RunStats& r, int goalMiles, const struct tm* now) {
              now->tm_hour < 12 ? "AM" : "PM");
     printRight(W - M, 466, buf);
   }
+
+  // Firmware version, tiny, bottom left. The built-in 5x7 font is placed by its top edge,
+  // so 460 lines its feet up with the "Updated" baseline at 466.
+  display.setFont(nullptr);
+  printAt(M, 460, "v" FIRMWARE_VERSION);
 }
 
 void screen::showStats(const RunStats& r, int goalMiles) {
