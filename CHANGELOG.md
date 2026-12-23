@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.3.0...v1.4.0) (2026-12-23)
+
+
+### Features
+
+* **goal:** make the goal optional, per week, month or year ([874237a](https://github.com/PowerofPython/runner-dashboard/commit/874237a7f3602b9fc719f68417001a2d9236b055))
+
 ## [1.3.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.2.1...v1.3.0) (2026-12-23)
 
 
