@@ -18,18 +18,22 @@ struct RunStats {
   double lastRunElevMeters = 0;
   long lastRunMovingSec = 0;
   char lastRunDate[11] = "";  // YYYY-MM-DD, athlete's local date
-  // This week's or month's runs, only fetched when the goal needs them (goalPeriod says
-  // which). Stays None if the runs couldn't be read.
-  GoalPeriod goalPeriod = GoalPeriod::None;
-  double goalMeters = 0;
-  double goalElevMeters = 0;
+  // Runs since the start of this month and this week (Monday), local time. Not known if the
+  // sign-in lacks the activity permission.
+  bool recentKnown = false;
+  double monthMeters = 0;
+  double monthElevMeters = 0;
+  double weekMeters = 0;
+  double weekElevMeters = 0;
 
   bool sameAs(const RunStats& o) const {
     return ytdCount == o.ytdCount && lastRunId == o.lastRunId &&
            (long)ytdMeters == (long)o.ytdMeters && (long)recentMeters == (long)o.recentMeters &&
-           (long)ytdElevMeters == (long)o.ytdElevMeters && goalPeriod == o.goalPeriod &&
-           (long)goalMeters == (long)o.goalMeters &&
-           (long)goalElevMeters == (long)o.goalElevMeters;
+           (long)ytdElevMeters == (long)o.ytdElevMeters && recentKnown == o.recentKnown &&
+           (long)monthMeters == (long)o.monthMeters &&
+           (long)monthElevMeters == (long)o.monthElevMeters &&
+           (long)weekMeters == (long)o.weekMeters &&
+           (long)weekElevMeters == (long)o.weekElevMeters;
   }
 };
 
@@ -41,7 +45,7 @@ class StravaClient {
 
  private:
   bool ensureToken();
-  bool fetchPeriod(GoalPeriod period, RunStats& r);
+  bool fetchMonthAndWeek(RunStats& r);
   int api(const String& path, JsonDocument& out, JsonDocument* filter);
   Settings& s_;
   String accessToken_;

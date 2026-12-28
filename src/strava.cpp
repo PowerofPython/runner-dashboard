@@ -133,24 +133,33 @@ static bool isRun(const char* sportType) {
                        !strcmp(sportType, "VirtualRun"));
 }
 
-// Adds up the runs since the start of this week or month. False means "try again later";
-// a lasting problem (no activity permission) returns true and leaves r.goalPeriod as None.
-bool StravaClient::fetchPeriod(GoalPeriod period, RunStats& r) {
+// Adds up the runs since the start of this month and of this week. False means "try again
+// later"; a lasting problem (no activity permission) returns true and leaves recentKnown false.
+bool StravaClient::fetchMonthAndWeek(RunStats& r) {
   struct tm now;
   if (!getLocalTime(&now, 5000)) {
     err_ = "the time isn't set yet";
     return false;
   }
-  const long long after = (long long)goal::periodStart(period, now) - 1;
+  const time_t month = goal::periodStart(GoalPeriod::Month, now);
+  const time_t week = goal::periodStart(GoalPeriod::Week, now);
+  // Runs are sorted into periods by their own local date. Ask from a day early, in case one
+  // was recorded in another time zone.
+  char monthStart[11], weekStart[11];  // YYYY-MM-DD
+  struct tm t;
+  strftime(monthStart, sizeof(monthStart), "%Y-%m-%d", localtime_r(&month, &t));
+  strftime(weekStart, sizeof(weekStart), "%Y-%m-%d", localtime_r(&week, &t));
+  const long long after = (long long)min(month, week) - 24 * 60 * 60;
   const int perPage = 50, maxPages = 6;
-  double meters = 0, elev = 0;
 
   JsonDocument filter;
   JsonObject f = filter[0].to<JsonObject>();
   f["sport_type"] = true;
   f["distance"] = true;
   f["total_elevation_gain"] = true;
+  f["start_date_local"] = true;
 
+  double monthMeters = 0, monthElev = 0, weekMeters = 0, weekElev = 0;
   for (int pageNo = 1; pageNo <= maxPages; pageNo++) {
     char path[80];
     snprintf(path, sizeof(path), "/athlete/activities?after=%lld&per_page=%d&page=%d", after,
@@ -158,21 +167,32 @@ bool StravaClient::fetchPeriod(GoalPeriod period, RunStats& r) {
     JsonDocument doc;
     int code = api(path, doc, &filter);
     if (code == 401 || code == 403) {
-      Serial.println("Strava: no goal progress (" + err_ + ")");
+      Serial.println("Strava: no monthly or weekly totals (" + err_ + ")");
       return true;
     }
     if (code != 200) return false;
     JsonArray list = doc.as<JsonArray>();
     for (JsonObject a : list) {
       if (!isRun(a["sport_type"])) continue;
-      meters += a["distance"] | 0.0;
-      elev += a["total_elevation_gain"] | 0.0;
+      const char* date = a["start_date_local"] | "";
+      double meters = a["distance"] | 0.0;
+      double elev = a["total_elevation_gain"] | 0.0;
+      if (strncmp(date, monthStart, 10) >= 0) {
+        monthMeters += meters;
+        monthElev += elev;
+      }
+      if (strncmp(date, weekStart, 10) >= 0) {
+        weekMeters += meters;
+        weekElev += elev;
+      }
     }
     if ((int)list.size() < perPage) break;
   }
-  r.goalPeriod = period;
-  r.goalMeters = meters;
-  r.goalElevMeters = elev;
+  r.recentKnown = true;
+  r.monthMeters = monthMeters;
+  r.monthElevMeters = monthElev;
+  r.weekMeters = weekMeters;
+  r.weekElevMeters = weekElev;
   return true;
 }
 
@@ -248,9 +268,7 @@ bool StravaClient::fetch(RunStats& out) {
     }
   }
 
-  if (s_.goal.active() && s_.goal.period != GoalPeriod::Year && !fetchPeriod(s_.goal.period, r)) {
-    return false;
-  }
+  if (!fetchMonthAndWeek(r)) return false;
 
   out = r;
   err_ = "";

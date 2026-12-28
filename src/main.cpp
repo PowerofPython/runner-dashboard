@@ -77,7 +77,7 @@ static void startWebUiOnce() {
   if (started || WiFi.status() != WL_CONNECTED) return;
   started = true;
   webui::begin(cfg, statusLines, [](bool refetch) {
-    if (refetch) redrawWanted = true;  // loop() asks Strava now: a new goal needs other totals
+    if (refetch) redrawWanted = true;  // loop() asks Strava now, so the new goal starts current
     else if (haveShown) draw(shown);
   });
 }

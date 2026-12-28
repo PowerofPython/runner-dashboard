@@ -27,9 +27,10 @@ SAMPLE = dict(
     year=2026, today="Sun Dec 13", updated="Updated 7:42 AM", version="v1.3.0",
     # (amount, "mi" or "ft", "this week" / "this month" / "this year", done so far in
     # metres; None = the year's total), or None for no goal
-    goal=(1500, "mi", "this year", None),
+    goal=(75, "mi", "this month", 46.4 * METERS_PER_MILE),
     ytd_meters=1284.6 * METERS_PER_MILE, ytd_elev_m=12896, ytd_count=212,
     recent_meters=96.2 * METERS_PER_MILE,
+    month="DECEMBER", month_meters=46.4 * METERS_PER_MILE,  # None if it couldn't be read
     last_meters=6.2 * METERS_PER_MILE, last_elev_m=125.6, last_moving_sec=3646,
     last_day="Sat Dec 12",
 )
@@ -163,12 +164,14 @@ def draw_goal(d, f, data):
 
 
 def draw_stats(d, f, data):
-    miles = data["ytd_meters"] / METERS_PER_MILE
+    year_top = data["month_meters"] is None
+    year_miles = data["ytd_meters"] / METERS_PER_MILE
+    miles = year_miles if year_top else data["month_meters"] / METERS_PER_MILE
     has_goal = data["goal"] is not None
     picture = data.get("picture")  # 1-bit 200x140 PIL image, or None
 
     d.font, d.size = f["SansBold12"], 1
-    d.print_at(M, 52, f"{data['year']} MILES")
+    d.print_at(M, 52, f"{data['year'] if year_top else data['month']} MILES")
     d.font = f["Sans12"]
     d.print_right(W - M, 52, data["today"])
     d.fill_rect(M, 66, W - 2 * M, 3)
@@ -199,13 +202,14 @@ def draw_stats(d, f, data):
     col = (M, 330, 540)
     d.vline(col[1] - 20, 318, 82)
     d.vline(col[2] - 20, 318, 82)
-    d.print_at(col[0], 342, "Climbed")
-    d.print_at(col[1], 342, "Runs")
-    d.print_at(col[2], 342, "Last 4 weeks")
+    suffix = "" if year_top else f" in {data['year']}"
+    d.print_at(col[0], 342, "Climbed" + suffix)
+    d.print_at(col[1], 342, "Runs" + suffix)
+    d.print_at(col[2], 342, "Last 4 weeks" if year_top else "Miles" + suffix)
     d.font = f["SansBold24"]
     d.print_at(col[0], 392, f"{commas(data['ytd_elev_m'] * FEET_PER_METER, 0)} ft")
     d.print_at(col[1], 392, str(data["ytd_count"]))
-    d.print_at(col[2], 392, f"{commas(data['recent_meters'] / METERS_PER_MILE, 0)} mi")
+    d.print_at(col[2], 392, f"{commas(data['recent_meters'] / METERS_PER_MILE if year_top else year_miles, 0)} mi")
 
     d.hline(M, 412, W - 2 * M)
     d.font = f["Sans12"]
