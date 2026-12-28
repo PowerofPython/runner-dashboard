@@ -99,14 +99,15 @@ static void drawGoal(const RunStats& r, const Goal& goal) {
   display.setFont(&FreeSans12pt7b);
 
   String target = withCommas(goal.amount, 0) + unit + " goal " + when;
-  if (!year && r.goalPeriod != goal.period) {  // those runs couldn't be read
+  if (!year && !r.recentKnown) {  // those runs couldn't be read
     printAt(M, 288, target);
     printRight(W - M, 288, "Waiting for Strava");
     return;
   }
 
-  double done = feet ? (year ? r.ytdElevMeters : r.goalElevMeters) * FEET_PER_METER
-                     : (year ? r.ytdMeters : r.goalMeters) / METERS_PER_MILE;
+  const bool month = goal.period == GoalPeriod::Month;
+  double done = feet ? (year ? r.ytdElevMeters : month ? r.monthElevMeters : r.weekElevMeters) * FEET_PER_METER
+                     : (year ? r.ytdMeters : month ? r.monthMeters : r.weekMeters) / METERS_PER_MILE;
   double frac = done / goal.amount;
   int fillW = (int)((barW - 8) * min(frac, 1.0));
   if (fillW > 0) display.fillRect(M + 4, barY + 4, fillW, barH - 8, GxEPD_BLACK);
@@ -119,13 +120,21 @@ static void drawGoal(const RunStats& r, const Goal& goal) {
 }
 
 static void drawStats(const RunStats& r, const Goal& goal, const struct tm* now) {
-  const double miles = r.ytdMeters / METERS_PER_MILE;
+  // The big number is this month's miles. If the month's runs couldn't be read it falls back
+  // to the year's, and the third column to the last 4 weeks.
+  const bool yearOnTop = !r.recentKnown;
+  const double yearMiles = r.ytdMeters / METERS_PER_MILE;
+  const double miles = yearOnTop ? yearMiles : r.monthMeters / METERS_PER_MILE;
   char buf[48];
 
   // Header
   display.setFont(&FreeSansBold12pt7b);
   display.setTextSize(1);
-  if (now) snprintf(buf, sizeof(buf), "%d MILES", now->tm_year + 1900);
+  if (!yearOnTop && !now) strlcpy(buf, "MILES THIS MONTH", sizeof(buf));
+  else if (!yearOnTop) {
+    strftime(buf, sizeof(buf), "%B MILES", now);
+    for (char* c = buf; *c; c++) *c = toupper(*c);
+  } else if (now) snprintf(buf, sizeof(buf), "%d MILES", now->tm_year + 1900);
   else strlcpy(buf, "MILES THIS YEAR", sizeof(buf));
   printAt(M, 52, buf);
   if (now) {
@@ -172,14 +181,17 @@ static void drawStats(const RunStats& r, const Goal& goal, const struct tm* now)
   display.drawFastVLine(colX[2] - 20, 318, 82, GxEPD_BLACK);
 
   display.setFont(&FreeSans12pt7b);
-  printAt(colX[0], 342, "Climbed");
-  printAt(colX[1], 342, "Runs");
-  printAt(colX[2], 342, "Last 4 weeks");
+  // These are the year's totals, so say so under a month's number.
+  String suffix;
+  if (!yearOnTop) suffix = now ? " in " + String(now->tm_year + 1900) : String(" this year");
+  printAt(colX[0], 342, "Climbed" + suffix);
+  printAt(colX[1], 342, "Runs" + suffix);
+  printAt(colX[2], 342, yearOnTop ? String("Last 4 weeks") : "Miles" + suffix);
 
   display.setFont(&FreeSansBold24pt7b);
   printAt(colX[0], 392, withCommas(r.ytdElevMeters * FEET_PER_METER, 0) + " ft");
   printAt(colX[1], 392, String(r.ytdCount));
-  printAt(colX[2], 392, withCommas(r.recentMeters / METERS_PER_MILE, 0) + " mi");
+  printAt(colX[2], 392, withCommas(yearOnTop ? r.recentMeters / METERS_PER_MILE : yearMiles, 0) + " mi");
 
   // Last run + sync time
   display.drawFastHLine(M, 412, W - 2 * M, GxEPD_BLACK);
