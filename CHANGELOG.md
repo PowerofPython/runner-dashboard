@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.4.0...v1.5.0) (2027-01-01)
+
+
+### Features
+
+* **display:** put this month's miles on top ([3247fc6](https://github.com/PowerofPython/runner-dashboard/commit/3247fc616632a5ac18708396b4dc4a1f81f99e74))
+
 ## [1.4.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.3.0...v1.4.0) (2026-12-23)
 
 
