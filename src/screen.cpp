@@ -191,7 +191,8 @@ static void drawStats(const RunStats& r, const Goal& goal, const struct tm* now)
   display.setFont(&FreeSansBold24pt7b);
   printAt(colX[0], 392, withCommas(r.ytdElevMeters * FEET_PER_METER, 0) + " ft");
   printAt(colX[1], 392, String(r.ytdCount));
-  printAt(colX[2], 392, withCommas(yearOnTop ? r.recentMeters / METERS_PER_MILE : yearMiles, 0) + " mi");
+  // Tenths, like the big number. "9,999.9 mi" just reaches the right margin.
+  printAt(colX[2], 392, withCommas(yearOnTop ? r.recentMeters / METERS_PER_MILE : yearMiles, 1) + " mi");
 
   // Last run + sync time
   display.drawFastHLine(M, 412, W - 2 * M, GxEPD_BLACK);

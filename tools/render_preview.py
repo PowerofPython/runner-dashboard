@@ -209,7 +209,7 @@ def draw_stats(d, f, data):
     d.font = f["SansBold24"]
     d.print_at(col[0], 392, f"{commas(data['ytd_elev_m'] * FEET_PER_METER, 0)} ft")
     d.print_at(col[1], 392, str(data["ytd_count"]))
-    d.print_at(col[2], 392, f"{commas(data['recent_meters'] / METERS_PER_MILE if year_top else year_miles, 0)} mi")
+    d.print_at(col[2], 392, f"{commas(data['recent_meters'] / METERS_PER_MILE if year_top else year_miles, 1)} mi")
 
     d.hline(M, 412, W - 2 * M)
     d.font = f["Sans12"]
