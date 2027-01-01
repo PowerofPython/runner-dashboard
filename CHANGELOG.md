@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.1](https://github.com/PowerofPython/runner-dashboard/compare/v1.5.0...v1.5.1) (2027-01-01)
+
+
+### Bug fixes
+
+* **display:** show tenths in the year's miles ([f1df31b](https://github.com/PowerofPython/runner-dashboard/commit/f1df31bb7c1eb49444bb70ac43add34bdd573828))
+
 ## [1.5.0](https://github.com/PowerofPython/runner-dashboard/compare/v1.4.0...v1.5.0) (2027-01-01)
 
 
